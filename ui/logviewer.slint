@@ -1,0 +1,109 @@
+/*
+ * Nusa Media Mux — Desktop Media Transcoder, YouTube Downloader, EXIF Inspector,
+ * and Karaoke Vocal/Instrument Stem Separator.
+ * by PT. Meranti Corporation
+ * https://github.com/MerantiCorp/Nusa-Media-Nux-Desktop/
+ * 
+ * PolyForm Noncommercial License 1.0.0
+ * https://polyformproject.org/licenses/noncommercial/1.0.0
+ */
+
+import {
+    Button,
+    ComboBox,
+    HorizontalBox,
+    ScrollView,
+    VerticalBox,
+} from "std-widgets.slint";
+import { Lang } from "lang.slint";
+
+export component LogViewerWindow inherits Window {
+    title: Lang.logviewer_title;
+    min-width: 780px;
+    min-height: 480px;
+    background: #181a1f;
+
+    in-out property <string> filter_source: "All"; // "All", "FFmpeg", "YT-DLP", "Separation"
+    in-out property <string> log_text: Lang.logviewer_empty;
+
+    callback filter_changed(string);
+    callback clear_logs();
+    callback save_logs();
+    callback close_window();
+
+    init => {
+        log_scroll.content-y = min(0px, log_scroll.visible-height - log_scroll.content-height);
+    }
+
+    changed log_text => {
+        log_scroll.content-y = min(0px, log_scroll.visible-height - log_scroll.content-height);
+    }
+
+    VerticalBox {
+        padding: 14px;
+        spacing: 10px;
+
+        HorizontalBox {
+            spacing: 10px;
+            Text {
+                text: Lang.logviewer_heading;
+                font-size: 15px;
+                font-weight: 700;
+                color: #ffffff;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: Lang.logviewer_filter;
+                color: #c9d1d9;
+                vertical-alignment: center;
+            }
+            ComboBox {
+                model: ["All", "FFmpeg", "YT-DLP", "Separation"];
+                current-value: root.filter_source;
+                width: 140px;
+                selected(val) => {
+                    root.filter_source = val;
+                    root.filter_changed(val);
+                }
+            }
+            Button {
+                text: Lang.logviewer_save_log;
+                clicked => { root.save_logs(); }
+            }
+            Button {
+                text: Lang.logviewer_clear;
+                clicked => { root.clear_logs(); }
+            }
+            Button {
+                text: Lang.logviewer_close;
+                clicked => { root.close_window(); }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            background: #111317;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: #30363d;
+
+            log_scroll := ScrollView {
+                VerticalBox {
+                    padding: 10px;
+                    alignment: start;
+                    TextInput {
+                        text: root.log_text;
+                        read-only: true;
+                        single-line: false;
+                        wrap: word-wrap;
+                        color: #e6edf3;
+                        font-size: 11px;
+                        selection-background-color: #264f78;
+                        selection-foreground-color: #ffffff;
+                    }
+                }
+            }
+        }
+    }
+}

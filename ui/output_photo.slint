@@ -1,0 +1,311 @@
+/*
+ * Nusa Media Mux — Desktop Media Transcoder, YouTube Downloader, EXIF Inspector,
+ * and Karaoke Vocal/Instrument Stem Separator.
+ * by PT. Meranti Corporation
+ * https://github.com/MerantiCorp/Nusa-Media-Nux-Desktop/
+ * 
+ * PolyForm Noncommercial License 1.0.0
+ * https://polyformproject.org/licenses/noncommercial/1.0.0
+ */
+
+import {
+    Button,
+    ComboBox,
+    HorizontalBox,
+    LineEdit,
+    ScrollView,
+    Slider,
+    VerticalBox,
+} from "std-widgets.slint";
+import { DarkCheckBox, OutputEncodingConfig } from "output.slint";
+import { Lang } from "lang.slint";
+
+export component OutputPhotoWindow inherits Window {
+    title: root.is_editing_queue_item ? Lang.out_photo_window_edit_title : Lang.out_photo_window_title;
+    min-width: 720px;
+    min-height: 480px;
+    background: #1e2127;
+
+    in-out property <OutputEncodingConfig> config: {
+        source_path: "",
+        destination_path: "",
+        media_kind: "Photo",
+        output_format: "jpg",
+        video_encoder: "",
+        hw_accel: "None (Software only)",
+        color_space: "Auto (Follow Source)",
+        audio_encoder: "",
+        audio_passthrough: "None",
+        video_bitrate_auto: true,
+        video_bitrate_kbps: "",
+        resolution: "Auto (Follow Source)",
+        aspect_ratio: "Auto",
+        custom_width: "",
+        custom_height: "",
+        fps: "",
+        audio_bitrate_auto: true,
+        audio_bitrate_kbps: "",
+        sampling_rate: "",
+        stem_vocal_instrument: false,
+        karaoke_lr_channel: false,
+        dpi: "",
+        bit_depth: "",
+        hdr: "No",
+        photo_quality_mode: "Auto (Follow Source)",
+        photo_quality: 80,
+        photo_lossless: false,
+    };
+
+    in property <bool> is_editing_queue_item: false;
+
+    callback browse_destination();
+    callback format_changed(string);
+    callback confirm_add_to_queue();
+    callback cancel_output_panel();
+
+    VerticalBox {
+        padding: 16px;
+        spacing: 12px;
+
+        Text {
+            text: root.is_editing_queue_item ? Lang.out_photo_edit_heading : Lang.out_photo_heading;
+            font-size: 16px;
+            font-weight: 700;
+            color: #e6edf3;
+        }
+
+        // Source & Format
+        Rectangle {
+            background: #262a33;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: #343b48;
+            VerticalBox {
+                padding: 12px;
+                spacing: 8px;
+
+                HorizontalBox {
+                    spacing: 8px;
+                    Text {
+                        text: Lang.out_source_file;
+                        width: 130px;
+                        color: #c9d1d9;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.config.source_path;
+                        color: #e6edf3;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                }
+
+                HorizontalBox {
+                    spacing: 8px;
+                    Text {
+                        text: Lang.out_dest_file;
+                        width: 130px;
+                        color: #c9d1d9;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.config.destination_path;
+                        color: #58a6ff;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    Button {
+                        text: Lang.settings_browse;
+                        clicked => { root.browse_destination(); }
+                    }
+                }
+
+                HorizontalBox {
+                    spacing: 12px;
+                    Text {
+                        text: Lang.out_export_format;
+                        width: 130px;
+                        color: #c9d1d9;
+                        vertical-alignment: center;
+                    }
+                    ComboBox {
+                        model: ["jpg", "jpeg", "png", "ico", "webp", "bmp", "gif", "heif", "avif", "jxl", "tiff", "tga", "dds", "ktx", "ktx2"];
+                        current-value: root.config.output_format;
+                        width: 180px;
+                        selected(val) => {
+                            root.config.output_format = val;
+                            if (val == "webp") {
+                                if (root.config.photo_quality <= 5) {
+                                    root.config.photo_quality = 80;
+                                }
+                            } else {
+                                root.config.photo_lossless = false;
+                                if (root.config.photo_quality > 5 || root.config.photo_quality < 1) {
+                                    root.config.photo_quality = 2;
+                                }
+                            }
+                            root.format_changed(val);
+                        }
+                    }
+                }
+            }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalBox {
+                alignment: start;
+                spacing: 12px;
+                padding-right: 8px;
+
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 10px;
+                        Text {
+                            text: Lang.out_configuration;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #58a6ff;
+                        }
+
+                        HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.tab_resolution; width: 130px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: [
+                                    "Auto (Follow Source)",
+                                    "4K (3840x2160)",
+                                    "2K (2560x1440)",
+                                    "1080p (1920x1080)",
+                                    "720p (1280x720)",
+                                    "Custom",
+                                ];
+                                current-value: root.config.resolution;
+                                horizontal-stretch: 1;
+                                selected(val) => { root.config.resolution = val; }
+                            }
+                        }
+
+                        if root.config.resolution == "Custom" : HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.out_custom_size; width: 130px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.config.custom_width;
+                                placeholder-text: Lang.out_width_px;
+                                width: 140px;
+                            }
+                            Text { text: "x"; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.config.custom_height;
+                                placeholder-text: Lang.out_height_px;
+                                width: 140px;
+                            }
+                        }
+
+                        HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.tab_dpi; width: 130px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.config.dpi;
+                                placeholder-text: "Follow source (e.g. 300)";
+                                horizontal-stretch: 1;
+                            }
+                            Text { text: Lang.tab_bit_depth; width: 100px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.config.bit_depth;
+                                placeholder-text: "Follow source (e.g. 8, 16)";
+                                horizontal-stretch: 1;
+                            }
+                        }
+
+                        HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.out_quality; width: 130px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: ["Auto (Follow Source)", "Custom"];
+                                current-value: root.config.photo_quality_mode;
+                                width: 200px;
+                                selected(val) => {
+                                    root.config.photo_quality_mode = val;
+                                    if (val == "Custom") {
+                                        if (root.config.output_format == "webp") {
+                                            if (root.config.photo_quality < 0 || root.config.photo_quality > 100 || root.config.photo_quality <= 5) {
+                                                root.config.photo_quality = 80;
+                                            }
+                                        } else if (root.config.photo_quality < 1 || root.config.photo_quality > 5) {
+                                            root.config.photo_quality = 2;
+                                        }
+                                    }
+                                }
+                            }
+                            if root.config.photo_quality_mode == "Custom" : Slider {
+                                minimum: root.config.output_format == "webp" ? 0 : 1;
+                                maximum: root.config.output_format == "webp" ? 100 : 5;
+                                value: root.config.photo_quality;
+                                horizontal-stretch: 1;
+                                changed(v) => {
+                                    root.config.photo_quality = Math.round(v);
+                                }
+                            }
+                            if root.config.photo_quality_mode == "Custom" : LineEdit {
+                                input-type: number;
+                                text: "" + root.config.photo_quality;
+                                width: 70px;
+                                edited(val) => {
+                                    if (val != "") {
+                                        if (root.config.output_format == "webp") {
+                                            root.config.photo_quality = Math.clamp(Math.round(val.to-float()), 0, 100);
+                                        } else {
+                                            root.config.photo_quality = Math.clamp(Math.round(val.to-float()), 1, 5);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.config.output_format == "webp" : HorizontalBox {
+                            spacing: 12px;
+                            Rectangle { width: 130px; }
+                            DarkCheckBox {
+                                label: Lang.out_lossless;
+                                checked <=> root.config.photo_lossless;
+                            }
+                        }
+
+                        HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.tab_hdr; width: 130px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: ["No", "Yes"];
+                                current-value: root.config.hdr;
+                                width: 140px;
+                                selected(val) => { root.config.hdr = val; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalBox {
+            spacing: 10px;
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: Lang.settings_cancel;
+                clicked => { root.cancel_output_panel(); }
+            }
+            Button {
+                text: root.is_editing_queue_item ? Lang.out_save_queue_item : Lang.out_add_to_queue;
+                primary: true;
+                clicked => { root.confirm_add_to_queue(); }
+            }
+        }
+    }
+}

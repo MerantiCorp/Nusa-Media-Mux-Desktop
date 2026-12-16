@@ -1,0 +1,274 @@
+/*
+ * Nusa Media Mux — Desktop Media Transcoder, YouTube Downloader, EXIF Inspector,
+ * and Karaoke Vocal/Instrument Stem Separator.
+ * by PT. Meranti Corporation
+ * https://github.com/MerantiCorp/Nusa-Media-Nux-Desktop/
+ * 
+ * PolyForm Noncommercial License 1.0.0
+ * https://polyformproject.org/licenses/noncommercial/1.0.0
+ */
+
+import {
+    Button,
+    ComboBox,
+    HorizontalBox,
+    LineEdit,
+    ScrollView,
+    VerticalBox,
+} from "std-widgets.slint";
+import { AudioWavePanel, DarkCheckBox, OutputEncodingConfig } from "output.slint";
+import { Lang } from "lang.slint";
+
+export component OutputAudioWindow inherits Window {
+    title: root.is_editing_queue_item ? Lang.out_audio_window_edit_title : Lang.out_audio_window_title;
+    min-width: 740px;
+    min-height: 480px;
+    background: #1e2127;
+
+    in-out property <OutputEncodingConfig> config: {
+        source_path: "",
+        destination_path: "",
+        media_kind: "Audio",
+        output_format: "mp3",
+        video_encoder: "",
+        hw_accel: "None (Software only)",
+        color_space: "Auto (Follow Source)",
+        audio_encoder: "MP3",
+        audio_passthrough: "None",
+        video_bitrate_auto: true,
+        video_bitrate_kbps: "",
+        resolution: "Auto (Follow Source)",
+        aspect_ratio: "Auto",
+        custom_width: "",
+        custom_height: "",
+        fps: "",
+        audio_bitrate_auto: true,
+        audio_bitrate_kbps: "192",
+        sampling_rate: "Auto (Follow Source)",
+        stem_vocal_instrument: false,
+        karaoke_lr_channel: false,
+        dpi: "",
+        bit_depth: "",
+        hdr: "No",
+        photo_quality_mode: "Auto (Follow Source)",
+        photo_quality: 80,
+        photo_lossless: false,
+    };
+
+    in property <bool> is_editing_queue_item: false;
+    in property <bool> vocal_remover_enabled: false;
+
+    callback browse_destination();
+    callback format_changed(string);
+    callback karaoke_changed();
+    in-out property <[float]> left_wave: [];
+    in-out property <[float]> right_wave: [];
+    in-out property <string> wave_status: Lang.out_wave_default_status;
+    in-out property <string> wave_target_path: "";
+
+    callback analyze_wave_clicked();
+    callback browse_wave_file_clicked();
+    callback confirm_add_to_queue();
+    callback cancel_output_panel();
+
+    VerticalBox {
+        padding: 16px;
+        spacing: 12px;
+
+        Text {
+            text: root.is_editing_queue_item ? Lang.out_audio_edit_heading : Lang.out_audio_heading;
+            font-size: 16px;
+            font-weight: 700;
+            color: #e6edf3;
+        }
+
+        // Source & Format
+        Rectangle {
+            background: #262a33;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: #343b48;
+            VerticalBox {
+                padding: 12px;
+                spacing: 8px;
+
+                HorizontalBox {
+                    spacing: 8px;
+                    Text {
+                        text: Lang.out_source_file;
+                        width: 130px;
+                        color: #c9d1d9;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.config.source_path;
+                        color: #e6edf3;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                }
+
+                HorizontalBox {
+                    spacing: 8px;
+                    Text {
+                        text: Lang.out_dest_file;
+                        width: 130px;
+                        color: #c9d1d9;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.config.destination_path;
+                        color: #58a6ff;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    Button {
+                        text: Lang.settings_browse;
+                        clicked => { root.browse_destination(); }
+                    }
+                }
+
+                HorizontalBox {
+                    spacing: 12px;
+                    Text {
+                        text: Lang.out_export_format;
+                        width: 130px;
+                        color: #c9d1d9;
+                        vertical-alignment: center;
+                    }
+                    ComboBox {
+                        model: ["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "ac3", "amr"];
+                        current-value: root.config.output_format;
+                        width: 180px;
+                        selected(val) => {
+                            root.config.output_format = val;
+                            root.format_changed(val);
+                        }
+                    }
+                }
+            }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalBox {
+                alignment: start;
+                spacing: 12px;
+                padding-right: 8px;
+
+                // Audio Encoding & Passthrough
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 10px;
+                        Text {
+                            text: Lang.out_audio_encoding;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #58a6ff;
+                        }
+
+                        HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.tab_audio_encoder; width: 150px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: ["AAC / HE-AAC", "MP3", "M4A", "WAV", "FLAC", "AC3", "E-AC3", "Opus", "Vorbis", "AMR"];
+                                current-value: root.config.audio_encoder;
+                                horizontal-stretch: 1;
+                                selected(val) => { root.config.audio_encoder = val; }
+                            }
+                        }
+
+                        HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.tab_sampling_rate; width: 150px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: ["Auto (Follow Source)", "44100 Hz (44.1 kHz)", "48000 Hz (48 kHz)", "88200 Hz", "96000 Hz", "192000 Hz"];
+                                current-value: root.config.sampling_rate;
+                                horizontal-stretch: 1;
+                                selected(val) => { root.config.sampling_rate = val; }
+                            }
+                            Text { text: Lang.out_audio_bitrate_kbps; width: 130px; color: #c9d1d9; vertical-alignment: center; }
+                            DarkCheckBox {
+                                label: Lang.out_auto;
+                                checked <=> root.config.audio_bitrate_auto;
+                            }
+                            LineEdit {
+                                text <=> root.config.audio_bitrate_kbps;
+                                enabled: !root.config.audio_bitrate_auto;
+                                placeholder-text: "e.g. 192";
+                                width: 100px;
+                            }
+                        }
+                    }
+                }
+
+                // Karaoke & Vocal Separation
+                if root.vocal_remover_enabled : Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 8px;
+                        Text {
+                            text: Lang.out_karaoke_section;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #d2a8ff;
+                        }
+                        DarkCheckBox {
+                            label: Lang.out_stem_vocal_inst;
+                            checked <=> root.config.stem_vocal_instrument;
+                            toggled => {
+                                if (!root.config.stem_vocal_instrument) {
+                                    root.config.karaoke_lr_channel = false;
+                                }
+                                root.karaoke_changed();
+                            }
+                        }
+                        if root.config.stem_vocal_instrument : HorizontalBox {
+                            padding-left: 24px;
+                            DarkCheckBox {
+                                label: Lang.out_karaoke_lr_label;
+                                checked <=> root.config.karaoke_lr_channel;
+                                toggled => { root.karaoke_changed(); }
+                            }
+                        }
+                    }
+                }
+
+                // L/R Channel Audio Wave Inspector
+                AudioWavePanel {
+                    left_wave <=> root.left_wave;
+                    right_wave <=> root.right_wave;
+                    wave_status <=> root.wave_status;
+                    wave_target_path <=> root.wave_target_path;
+                    analyze_wave_clicked => { root.analyze_wave_clicked(); }
+                    browse_wave_file_clicked => { root.browse_wave_file_clicked(); }
+                }
+            }
+        }
+
+        HorizontalBox {
+            spacing: 10px;
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: Lang.settings_cancel;
+                clicked => { root.cancel_output_panel(); }
+            }
+            Button {
+                text: root.is_editing_queue_item ? Lang.out_save_queue_item : Lang.out_add_to_queue;
+                primary: true;
+                clicked => { root.confirm_add_to_queue(); }
+            }
+        }
+    }
+}

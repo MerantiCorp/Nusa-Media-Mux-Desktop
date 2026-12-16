@@ -1,0 +1,692 @@
+/*
+ * Nusa Media Mux — Desktop Media Transcoder, YouTube Downloader, EXIF Inspector,
+ * and Karaoke Vocal/Instrument Stem Separator.
+ * by PT. Meranti Corporation
+ * https://github.com/MerantiCorp/Nusa-Media-Nux-Desktop/
+ * 
+ * PolyForm Noncommercial License 1.0.0
+ * https://polyformproject.org/licenses/noncommercial/1.0.0
+ */
+
+import {
+    Button,
+    ComboBox,
+    HorizontalBox,
+    LineEdit,
+    ScrollView,
+    VerticalBox,
+} from "std-widgets.slint";
+import { DarkCheckBox } from "output.slint";
+import { Lang } from "lang.slint";
+
+export struct AppSettingsConfig {
+    language: string,
+    output_same_as_source: bool,
+    custom_output_dir: string,
+    karaoke_lr_prefix: string,
+    vocal_stem_prefix: string,
+    instrumental_stem_prefix: string,
+    default_prefix: string,
+    ffmpeg_mode: string,            // "System", "External (Custom Path)"
+    ffmpeg_path: string,
+    ytdlp_mode: string,             // "System", "External (Custom Path)"
+    ytdlp_path: string,
+    ytdlp_cookies_from: string,     // None, File, Brave (brave), Google Chrome (chrome), etc.
+    ytdlp_cookies_value: string,    // Saved to <config_dir>/cookies.txt when File
+    ytdlp_browser_profile: string,  // Optional browser profile
+    enable_vocal_remover: bool,
+    current_vram_mb: int,
+    vocal_remover_engine: string,   // MDX-Net, Demucs, Spleeter, Custom Script
+    separation_machine: string,     // Local, Remote
+    separation_mode: string,        // GPU, CPU (runtime-detected, not persisted in settings.ini)
+    separation_model: string,
+    separation_segment_size: int,
+    audio_separator_path: string,
+    separation_server_host: string,
+    separation_server_port: string,
+    separation_server_token: string,
+    enable_mcp_server: bool,
+    enable_debugging: bool,
+}
+
+export component SettingsPanel inherits Rectangle {
+    in-out property <AppSettingsConfig> settings: {
+        language: "English (en)",
+        output_same_as_source: true,
+        custom_output_dir: "",
+        karaoke_lr_prefix: "_(Karaoke_LR)",
+        vocal_stem_prefix: "_(Vocals)",
+        instrumental_stem_prefix: "_(Instrumental)",
+        default_prefix: "",
+        ffmpeg_mode: "System",
+        ffmpeg_path: "ffmpeg",
+        ytdlp_mode: "System",
+        ytdlp_path: "yt-dlp",
+        ytdlp_cookies_from: "None",
+        ytdlp_cookies_value: "",
+        ytdlp_browser_profile: "",
+        enable_vocal_remover: false,
+        current_vram_mb: 0,
+        vocal_remover_engine: "MDX-NET (Fast)",
+        separation_machine: "Local",
+        separation_mode: "GPU",
+        separation_model: "UVR-MDX-NET_Main_406.onnx",
+        separation_segment_size: 128,
+        audio_separator_path: "",
+        separation_server_host: "",
+        separation_server_port: "",
+        separation_server_token: "",
+        enable_mcp_server: false,
+        enable_debugging: false,
+    };
+
+    in property <string> recommended_model_label: "UVR-MDX-NET-Inst_HQ_3.onnx";
+    in property <int> recommended_segment_size: 128;
+
+    pure function default_segment_for(model: string, mode: string, vram: int) -> int {
+        if (model == "model_bs_roformer_ep_317_sdr_12.9755.ckpt") {
+            return 256;
+        }
+        if (model == "htdemucs_ft.yaml" || model == "htdemucs_6s.yaml") {
+            if (mode == "CPU") { return 8; }
+            if (vram <= 2048) { return 4; }
+            if (vram < 6144) { return 8; }
+            return 10;
+        }
+        if (model == "UVR-DeEcho-DeReverb.pth" || model == "UVR-DeNoise.pth" || model == "5_HP-Karaoke-UVR.pth") {
+            if (mode != "CPU" && vram >= 6144) { return 320; }
+            return 512;
+        }
+        if (mode == "CPU") { return 256; }
+        if (vram <= 2048) { return 128; }
+        return 256;
+    }
+
+    pure function is_segment_valid(model: string, seg: int, mode: string, vram: int) -> bool {
+        if (model == "model_bs_roformer_ep_317_sdr_12.9755.ckpt") {
+            return true;
+        }
+        if (model == "htdemucs_ft.yaml" || model == "htdemucs_6s.yaml") {
+            if (mode == "CPU") { return seg == 8; }
+            if (vram <= 2048) { return seg == 4; }
+            if (vram < 6144) { return seg == 8; }
+            return seg >= 10 && seg <= 15;
+        }
+        if (model == "UVR-MDX-NET-Inst_HQ_5.onnx" || model == "UVR-MDX-NET-Inst_full_292.onnx") {
+            if (mode == "CPU") { return seg == 256; }
+            if (vram <= 2048) { return seg == 64 || seg == 128; }
+            if (vram < 6144) { return seg >= 128 && seg <= 256; }
+            return seg >= 256 && seg <= 512;
+        }
+        if (model == "UVR-DeEcho-DeReverb.pth" || model == "UVR-DeNoise.pth" || model == "5_HP-Karaoke-UVR.pth") {
+            if (mode != "CPU" && vram <= 2048) { return seg == 512 || seg == 1024; }
+            return seg == 320 || seg == 512 || seg == 1024;
+        }
+        if (mode == "CPU") { return seg == 256; }
+        if (vram <= 2048) { return seg == 128; }
+        if (vram < 6144) { return seg == 256; }
+        return seg >= 256 && seg <= 512;
+    }
+
+    pure function model_description(model: string) -> string {
+        if (model == "UVR-MDX-NET_Main_406.onnx") { return Lang.model_desc_mdx_main_406; }
+        if (model == "UVR-MDX-NET-Inst_HQ_3.onnx") { return Lang.model_desc_mdx_inst_hq_3; }
+        if (model == "UVR-MDX-NET-Inst_HQ_4.onnx") { return Lang.model_desc_mdx_inst_hq_4; }
+        if (model == "UVR-MDX-NET-Inst_HQ_5.onnx") { return Lang.model_desc_mdx_inst_hq_5; }
+        if (model == "UVR-MDX-NET-Inst_full_292.onnx") { return Lang.model_desc_mdx_inst_full_292; }
+        if (model == "Kim_Vocal_2.onnx") { return Lang.model_desc_mdx_kim_vocal_2; }
+        if (model == "UVR_MDXNET_KARA_2.onnx") { return Lang.model_desc_mdx_kara_2; }
+        if (model == "Reverb_HQ_By_FoxJoy.onnx") { return Lang.model_desc_mdx_reverb_foxjoy; }
+        if (model == "model_bs_roformer_ep_317_sdr_12.9755.ckpt") { return Lang.model_desc_mdxc_bs_roformer; }
+        if (model == "htdemucs_ft.yaml") { return Lang.model_desc_demucs_ft; }
+        if (model == "htdemucs_6s.yaml") { return Lang.model_desc_demucs_6s; }
+        if (model == "UVR-DeEcho-DeReverb.pth") { return Lang.model_desc_vr_deecho_dereverb; }
+        if (model == "UVR-DeNoise.pth") { return Lang.model_desc_vr_denoise; }
+        if (model == "5_HP-Karaoke-UVR.pth") { return Lang.model_desc_vr_5hp_karaoke; }
+        return Lang.model_desc_mdx_main_406;
+    }
+
+    callback browse_output_dir();
+    callback browse_ffmpeg();
+    callback browse_ytdlp();
+    callback browse_vocal_remover();
+    callback vocal_remover_toggled(bool);
+    callback separation_mode_changed(string);
+    callback save_settings();
+    callback close_settings();
+
+    background: #1e2127;
+
+    VerticalBox {
+        padding: 16px;
+        spacing: 12px;
+
+        HorizontalBox {
+            spacing: 10px;
+            Text {
+                text: Lang.settings_title;
+                font-size: 16px;
+                font-weight: 700;
+                color: #e6edf3;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalBox {
+                spacing: 12px;
+                padding-right: 8px;
+
+                // Language
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 8px;
+                        Text {
+                            text: Lang.settings_language_section;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #58a6ff;
+                        }
+                        HorizontalBox {
+                            spacing: 8px;
+                            Text {
+                                text: Lang.settings_language_label;
+                                width: 160px;
+                                color: #c9d1d9;
+                                vertical-alignment: center;
+                            }
+                            ComboBox {
+                                model: ["English (en)", "Indonesia (id)"];
+                                current-value: root.settings.language;
+                                width: 220px;
+                                selected(val) => { root.settings.language = val; }
+                            }
+                        }
+                        Text {
+                            text: Lang.settings_language_note;
+                            color: #8b949e;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                // Output Location
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 8px;
+                        Text {
+                            text: Lang.settings_output_location;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #58a6ff;
+                        }
+                        DarkCheckBox {
+                            label: Lang.settings_same_as_source;
+                            checked <=> root.settings.output_same_as_source;
+                        }
+                        HorizontalBox {
+                            spacing: 8px;
+                            Text {
+                                text: Lang.settings_custom_output_folder;
+                                width: 160px;
+                                color: #c9d1d9;
+                                vertical-alignment: center;
+                            }
+                            LineEdit {
+                                text <=> root.settings.custom_output_dir;
+                                enabled: !root.settings.output_same_as_source;
+                                placeholder-text: "Select output folder...";
+                                horizontal-stretch: 1;
+                            }
+                            Button {
+                                text: Lang.settings_browse;
+                                enabled: !root.settings.output_same_as_source;
+                                clicked => { root.browse_output_dir(); }
+                            }
+                        }
+                    }
+                }
+
+                // Filename Prefix Rules
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 8px;
+                        Text {
+                            text: Lang.settings_prefix_title;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #58a6ff;
+                        }
+                        Text {
+                            text: Lang.settings_prefix_note;
+                            color: #8b949e;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                        }
+                        HorizontalBox {
+                            spacing: 8px;
+                            Text { text: Lang.karaoke_lr_prefix + ":"; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.settings.karaoke_lr_prefix;
+                                placeholder-text: "_Karaoke_LR";
+                                width: 200px;
+                            }
+                            Text { text: Lang.settings_vocal_stem; width: 100px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.settings.vocal_stem_prefix;
+                                placeholder-text: "_Vocals";
+                                width: 180px;
+                            }
+                        }
+                        HorizontalBox {
+                            spacing: 8px;
+                            Text { text: Lang.instrumental_stem + ":"; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.settings.instrumental_stem_prefix;
+                                placeholder-text: "_Instrumental";
+                                width: 200px;
+                            }
+                            Text { text: Lang.settings_default_prefix; width: 100px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.settings.default_prefix;
+                                placeholder-text: "(none)";
+                                width: 180px;
+                            }
+                        }
+                    }
+                }
+
+                // External Tools: FFmpeg & YT-DLP
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 8px;
+                        Text {
+                            text: Lang.settings_core_tools;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #58a6ff;
+                        }
+                        HorizontalBox {
+                            spacing: 8px;
+                            Text { text: Lang.settings_ffmpeg_mode; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: ["System", "External (Custom Path)"];
+                                current-value: root.settings.ffmpeg_mode;
+                                width: 220px;
+                                selected(val) => { root.settings.ffmpeg_mode = val; }
+                            }
+                        }
+                        if root.settings.ffmpeg_mode == "External (Custom Path)" : HorizontalBox {
+                            spacing: 8px;
+                            Text { text: Lang.settings_ffmpeg_exec; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.settings.ffmpeg_path;
+                                placeholder-text: "ffmpeg or C:\\path\\to\\ffmpeg.exe";
+                                horizontal-stretch: 1;
+                            }
+                            Button {
+                                text: Lang.settings_browse;
+                                clicked => { root.browse_ffmpeg(); }
+                            }
+                        }
+                        HorizontalBox {
+                            spacing: 8px;
+                            Text { text: Lang.settings_ytdlp_mode; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: ["System", "External (Custom Path)"];
+                                current-value: root.settings.ytdlp_mode;
+                                width: 220px;
+                                selected(val) => { root.settings.ytdlp_mode = val; }
+                            }
+                        }
+                        if root.settings.ytdlp_mode == "External (Custom Path)" : HorizontalBox {
+                            spacing: 8px;
+                            Text { text: Lang.settings_ytdlp_exec; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.settings.ytdlp_path;
+                                placeholder-text: "yt-dlp or C:\\path\\to\\yt-dlp.exe";
+                                horizontal-stretch: 1;
+                            }
+                            Button {
+                                text: Lang.settings_browse;
+                                clicked => { root.browse_ytdlp(); }
+                            }
+                        }
+                        if root.settings.ffmpeg_mode == "System" || root.settings.ytdlp_mode == "System" : Text {
+                            text: Lang.settings_system_path_note;
+                            color: #8b949e;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                        }
+
+                        HorizontalBox {
+                            spacing: 8px;
+                            Text { text: Lang.settings_cookies_from; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: [
+                                    "None",
+                                    "File",
+                                    "Brave (brave)",
+                                    "Google Chrome (chrome)",
+                                    "Chromium (chromium)",
+                                    "Microsoft Edge (edge)",
+                                    "Mozilla Firefox (firefox)",
+                                    "Opera (opera)",
+                                    "Safari (safari)",
+                                    "Vivaldi (vivaldi)",
+                                    "Whale (whale)"
+                                ];
+                                current-value: root.settings.ytdlp_cookies_from;
+                                horizontal-stretch: 1;
+                                selected(val) => { root.settings.ytdlp_cookies_from = val; }
+                            }
+                        }
+
+                        if root.settings.ytdlp_cookies_from == "File" : HorizontalBox {
+                            spacing: 8px;
+                            Text { text: "Cookies Value:"; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.settings.ytdlp_cookies_value;
+                                placeholder-text: "Paste Netscape cookies.txt content or cookie string...";
+                                horizontal-stretch: 1;
+                            }
+                        }
+
+                        if root.settings.ytdlp_cookies_from != "None" && root.settings.ytdlp_cookies_from != "File" : HorizontalBox {
+                            spacing: 8px;
+                            Text { text: "Browser Profile:"; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.settings.ytdlp_browser_profile;
+                                placeholder-text: "Optional (e.g. Profile 1 or dev-edition-default)";
+                                horizontal-stretch: 1;
+                            }
+                        }
+                    }
+                }
+
+                // Vocal Remover Program / Script
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 8px;
+                        Text {
+                            text: Lang.settings_vocal_remover_section;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #d2a8ff;
+                        }
+                        DarkCheckBox {
+                            label: Lang.settings_enable_vocal_remover;
+                            checked <=> root.settings.enable_vocal_remover;
+                            toggled => {
+                                if (!root.settings.enable_vocal_remover) {
+                                    root.settings.separation_machine = "Local";
+                                }
+                                root.vocal_remover_toggled(root.settings.enable_vocal_remover);
+                            }
+                        }
+                        if root.settings.enable_vocal_remover : HorizontalBox {
+                            spacing: 8px;
+                            Text { text: Lang.settings_separation_machine; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: ["Local", "Remote"];
+                                current-value: root.settings.separation_machine;
+                                width: 220px;
+                                selected(val) => { root.settings.separation_machine = val; }
+                            }
+                        }
+                        if root.settings.enable_vocal_remover && root.settings.separation_machine == "Local" : HorizontalBox {
+                            spacing: 8px;
+                            Text { text: Lang.settings_mode; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: ["GPU", "CPU"];
+                                current-value: root.settings.separation_mode;
+                                width: 220px;
+                                selected(val) => {
+                                    root.settings.separation_mode = val;
+                                    root.settings.separation_segment_size = root.default_segment_for(
+                                        root.settings.separation_model,
+                                        val,
+                                        root.settings.current_vram_mb
+                                    );
+                                    root.separation_mode_changed(val);
+                                }
+                            }
+                            if root.settings.current_vram_mb > 0 : Text {
+                                text: Lang.settings_detected_vram + " " + root.settings.current_vram_mb + " MB";
+                                color: #8b949e;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                            }
+                        }
+                        if root.settings.enable_vocal_remover && root.settings.separation_machine == "Local" : HorizontalBox {
+                            spacing: 8px;
+                            Text { text: Lang.settings_vocal_remover_engine; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: [
+                                    "MDX-NET (Fast)",
+                                    "MDXC / Roformer (Ultra High Quality)",
+                                    "Demucs",
+                                    "VR Arch"
+                                ];
+                                current-value: root.settings.vocal_remover_engine;
+                                width: 300px;
+                                selected(val) => {
+                                    root.settings.vocal_remover_engine = val;
+                                    if (val == "MDXC / Roformer (Ultra High Quality)") {
+                                        root.settings.separation_model = "model_bs_roformer_ep_317_sdr_12.9755.ckpt";
+                                    } else if (val == "Demucs") {
+                                        root.settings.separation_model = "htdemucs_ft.yaml";
+                                    } else if (val == "VR Arch") {
+                                        root.settings.separation_model = "UVR-DeEcho-DeReverb.pth";
+                                    } else {
+                                        root.settings.separation_model = "UVR-MDX-NET_Main_406.onnx";
+                                    }
+                                    root.settings.separation_segment_size = root.default_segment_for(
+                                        root.settings.separation_model,
+                                        root.settings.separation_mode,
+                                        root.settings.current_vram_mb
+                                    );
+                                }
+                            }
+                        }
+                        if root.settings.enable_vocal_remover && root.settings.separation_machine == "Local" : HorizontalBox {
+                            spacing: 8px;
+                            Text { text: Lang.settings_model; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: root.settings.vocal_remover_engine == "MDXC / Roformer (Ultra High Quality)" ?
+                                    ["model_bs_roformer_ep_317_sdr_12.9755.ckpt"] :
+                                    (root.settings.vocal_remover_engine == "Demucs" ?
+                                        ["htdemucs_ft.yaml", "htdemucs_6s.yaml"] :
+                                    (root.settings.vocal_remover_engine == "VR Arch" ?
+                                        ["UVR-DeEcho-DeReverb.pth", "UVR-DeNoise.pth", "5_HP-Karaoke-UVR.pth"] :
+                                        [
+                                            "UVR-MDX-NET_Main_406.onnx",
+                                            "UVR-MDX-NET-Inst_HQ_3.onnx",
+                                            "UVR-MDX-NET-Inst_HQ_4.onnx",
+                                            "UVR-MDX-NET-Inst_HQ_5.onnx",
+                                            "UVR-MDX-NET-Inst_full_292.onnx",
+                                            "Kim_Vocal_2.onnx",
+                                            "UVR_MDXNET_KARA_2.onnx",
+                                            "Reverb_HQ_By_FoxJoy.onnx"
+                                        ]));
+                                current-value: root.settings.separation_model;
+                                horizontal-stretch: 1;
+                                selected(val) => {
+                                    root.settings.separation_model = val;
+                                    root.settings.separation_segment_size = root.default_segment_for(
+                                        val,
+                                        root.settings.separation_mode,
+                                        root.settings.current_vram_mb
+                                    );
+                                }
+                            }
+                            Text { text: Lang.settings_segment_size; width: 95px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                input-type: root.settings.separation_model == "model_bs_roformer_ep_317_sdr_12.9755.ckpt" ? text : number;
+                                enabled: root.settings.separation_model != "model_bs_roformer_ep_317_sdr_12.9755.ckpt";
+                                text: root.settings.separation_model == "model_bs_roformer_ep_317_sdr_12.9755.ckpt" ?
+                                    "Default" : ("" + root.settings.separation_segment_size);
+                                width: 90px;
+                                edited(val) => {
+                                    if (root.settings.separation_model != "model_bs_roformer_ep_317_sdr_12.9755.ckpt" && val != "") {
+                                        root.settings.separation_segment_size = Math.max(1, Math.round(val.to-float()));
+                                    }
+                                }
+                            }
+                        }
+                        if root.settings.enable_vocal_remover && root.settings.separation_machine == "Local" : Rectangle {
+                            background: #1c2028;
+                            border-radius: 5px;
+                            border-width: 1px;
+                            border-color: #30363d;
+                            VerticalBox {
+                                padding: 10px;
+                                spacing: 4px;
+                                Text {
+                                    text: root.model_description(root.settings.separation_model);
+                                    color: #c9d1d9;
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                        if root.settings.enable_vocal_remover
+                            && root.settings.separation_machine == "Local"
+                            && (root.settings.vocal_remover_engine == "MDXC / Roformer (Ultra High Quality)"
+                                || root.settings.separation_model == "model_bs_roformer_ep_317_sdr_12.9755.ckpt")
+                            && root.settings.current_vram_mb < 4096 : Text {
+                            text: Lang.settings_model_mismatch_warning + " (" + root.recommended_model_label + ", " + root.settings.current_vram_mb + " MB)";
+                            color: #eab308;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                        }
+                        if root.settings.enable_vocal_remover
+                            && root.settings.separation_machine == "Local"
+                            && !root.is_segment_valid(
+                                root.settings.separation_model,
+                                root.settings.separation_segment_size,
+                                root.settings.separation_mode,
+                                root.settings.current_vram_mb
+                            ) : Text {
+                            text: Lang.settings_segment_mismatch_warning + " (" + root.settings.separation_segment_size + " -> " + root.default_segment_for(root.settings.separation_model, root.settings.separation_mode, root.settings.current_vram_mb) + ", " + root.settings.current_vram_mb + " MB)";
+                            color: #eab308;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                        }
+                        if root.settings.enable_vocal_remover && root.settings.separation_machine == "Local" : HorizontalBox {
+                            spacing: 8px;
+                            Text { text: Lang.settings_audio_separator_path; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.settings.audio_separator_path;
+                                placeholder-text: Lang.settings_audio_sep_placeholder;
+                                horizontal-stretch: 1;
+                            }
+                            Button {
+                                text: Lang.settings_browse;
+                                clicked => { root.browse_vocal_remover(); }
+                            }
+                        }
+                        if root.settings.enable_vocal_remover && root.settings.separation_machine == "Remote" : HorizontalBox {
+                            spacing: 8px;
+                            Text { text: Lang.settings_host; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.settings.separation_server_host;
+                                placeholder-text: "e.g. example.com or 192.168.1.50";
+                                horizontal-stretch: 1;
+                            }
+                            Text { text: Lang.settings_port; width: 45px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.settings.separation_server_port;
+                                placeholder-text: "e.g. 8000";
+                                width: 90px;
+                            }
+                        }
+                        if root.settings.enable_vocal_remover && root.settings.separation_machine == "Remote" : HorizontalBox {
+                            spacing: 8px;
+                            Text { text: Lang.settings_token; width: 160px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.settings.separation_server_token;
+                                placeholder-text: Lang.settings_token_placeholder;
+                                horizontal-stretch: 1;
+                            }
+                        }
+                        if root.settings.enable_vocal_remover && root.settings.separation_machine == "Remote" : Text {
+                            text: Lang.settings_remote_note;
+                            color: #8b949e;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                // MCP Server (Model Context Protocol)
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 8px;
+                        Text {
+                            text: Lang.settings_mcp_section;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #58a6ff;
+                        }
+                        DarkCheckBox {
+                            label: Lang.settings_enable_mcp;
+                            checked <=> root.settings.enable_mcp_server;
+                        }
+                        DarkCheckBox {
+                            label: Lang.settings_enable_debugging;
+                            checked <=> root.settings.enable_debugging;
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalBox {
+            spacing: 10px;
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: Lang.settings_cancel;
+                clicked => { root.close_settings(); }
+            }
+            Button {
+                text: Lang.settings_save;
+                primary: true;
+                clicked => { root.save_settings(); }
+            }
+        }
+    }
+}

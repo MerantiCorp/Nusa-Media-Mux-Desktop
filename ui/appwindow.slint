@@ -1,0 +1,1958 @@
+/*
+ * Nusa Media Mux — Desktop Media Transcoder, YouTube Downloader, EXIF Inspector,
+ * and Karaoke Vocal/Instrument Stem Separator.
+ * by PT. Meranti Corporation
+ * https://github.com/MerantiCorp/Nusa-Media-Nux-Desktop/
+ * 
+ * PolyForm Noncommercial License 1.0.0
+ * https://polyformproject.org/licenses/noncommercial/1.0.0
+ */
+
+import {
+    Button,
+    HorizontalBox,
+    LineEdit,
+    ProgressIndicator,
+    ScrollView,
+    VerticalBox,
+} from "std-widgets.slint";
+import { OutputEncodingConfig } from "output.slint";
+import { OutputPhotoWindow } from "output_photo.slint";
+import { OutputAudioWindow } from "output_audio.slint";
+import { OutputVideoWindow } from "output_video.slint";
+import { OutputYouTubeWindow } from "output_youtube.slint";
+import { LogViewerWindow } from "logviewer.slint";
+import { AboutWindow } from "about.slint";
+import { ExifWindow } from "exif.slint";
+import { AppInfo } from "config.slint";
+import { Lang } from "lang.slint";
+import { AppSettingsConfig, SettingsPanel } from "settings.slint";
+
+export { OutputPhotoWindow, OutputAudioWindow, OutputVideoWindow, OutputYouTubeWindow, LogViewerWindow, AboutWindow, ExifWindow, AppInfo, Lang }
+
+export struct QueueItem {
+    id: int,
+    filename: string,
+    source_path: string,
+    output_path: string,
+    preset: string,
+    status: string, // "Pending", "Checking", "Downloading", "Merging", "Processing", "Done", "Partial Success", "Fail", "Failed", "Paused", "Skipped", "Stopped"
+    skipped: bool,
+    is_youtube: bool,
+    progress: float,
+    error_message: string,
+}
+
+export struct SelectedMediaInfo {
+    has_selection: bool,
+    is_youtube: bool,
+    media_category: string, // "Photo", "Audio", "Video"
+    status: string,
+    source_path: string,
+    destination_path: string,
+    format: string,
+    video_encoder: string,
+    video_bitrate: string,
+    resolution: string,
+    aspect_ratio: string,
+    fps: string,
+    color_space: string,
+    audio_encoder: string,
+    audio_bitrate: string,
+    sampling_rate: string,
+    karaoke_stemming: string,
+    dpi: string,
+    bit_depth: string,
+    hdr: string,
+    // Source-file metadata fields (displayed in Summary tab)
+    source_format: string,
+    source_video_encoder: string,
+    source_video_bitrate: string,
+    source_resolution: string,
+    source_aspect_ratio: string,
+    source_fps: string,
+    source_color_space: string,
+    source_audio_encoder: string,
+    source_audio_bitrate: string,
+    source_sampling_rate: string,
+    source_dpi: string,
+    source_bit_depth: string,
+    source_hdr: string,
+}
+
+component MenuBarButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    width: 64px;
+    height: 26px;
+    background: root.active ? #30363d : (touch.has-hover ? #282c34 : transparent);
+    border-radius: 4px;
+
+    Text {
+        text: root.label;
+        color: #ffffff;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component MenuDropdownItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 28px;
+    background: root.enabled && touch.has-hover ? #388bfd : transparent;
+    border-radius: 3px;
+
+    HorizontalBox {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: root.enabled ? #ffffff : #6e7681;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+component ColoredActionButton inherits Rectangle {
+    in property <string> label;
+    in property <color> bg_color;
+    in property <color> hover_color;
+    in property <color> text_color: #ffffff;
+    in property <length> btn_width: 90px;
+    callback clicked();
+
+    width: root.btn_width;
+    height: 30px;
+    background: touch.has-hover ? root.hover_color : root.bg_color;
+    border-radius: 4px;
+
+    Text {
+        text: root.label;
+        color: root.text_color;
+        font-size: 12px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component DarkTabButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    min-width: 82px;
+    height: 30px;
+    background: root.active ? #2b313c : (touch.has-hover ? #262a33 : transparent);
+    border-radius: 4px;
+    border-width: root.active ? 1px : 0px;
+    border-color: #58a6ff;
+
+    Text {
+        text: root.label;
+        color: root.active ? #58a6ff : #ffffff;
+        font-size: 12px;
+        font-weight: root.active ? 700 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component InfoRow inherits HorizontalBox {
+    in property <string> label;
+    in property <string> value;
+    spacing: 8px;
+    padding: 0px;
+
+    Text {
+        text: root.label;
+        width: 145px;
+        color: #8b949e;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+    Text {
+        text: root.value == "" ? "-" : root.value;
+        color: #ffffff;
+        font-size: 12px;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+        vertical-alignment: center;
+    }
+}
+
+export component AppWindow inherits Window {
+    title: AppInfo.app_name;
+    icon: AppInfo.app_icon;
+    min-width: 1180px;
+    min-height: 700px;
+    background: #181a1f;
+
+    // Navigation & Popups
+    in-out property <string> active_page: "main"; // "main", "settings"
+    in-out property <string> active_tab: "summary"; // "summary", "photo", "video", "audio"
+    in-out property <string> open_menu: "";      // "", "file", "file_add_sources", "queue", "view", "help", "toolbar_add_sources"
+    in-out property <int> actions_menu_item_id: -1;
+    in-out property <bool> actions_menu_can_open_file: true;
+    in-out property <length> actions_menu_x: 0px;
+    in-out property <length> actions_menu_y: 0px;
+    in-out property <bool> delete_tooltip_visible: false;
+    in-out property <length> delete_tooltip_x: 0px;
+    in-out property <length> delete_tooltip_y: 0px;
+    in-out property <bool> see_why_tooltip_visible: false;
+    in-out property <length> see_why_tooltip_x: 0px;
+    in-out property <length> see_why_tooltip_y: 0px;
+    in-out property <bool> show_error_dialog: false;
+    in-out property <string> error_dialog_title: "";
+    in-out property <string> error_dialog_detail: "";
+    in-out property <bool> show_separation_warning_dialog: false;
+    in-out property <string> separation_warning_text: "";
+    in-out property <string> recommended_model_label: "Fast (Low VRAM) - UVR-MDX-NET-Inst_HQ_3.onnx";
+    in-out property <int> recommended_segment_size: 128;
+
+    in-out property <bool> youtube_loading: false;
+    in-out property <string> youtube_error: "";
+
+    // Resizable Queue Column Widths
+    in-out property <length> col_filename_w: 170px;
+    in-out property <length> col_preset_w: 150px;
+    in-out property <length> col_action_w: 220px;
+    in-out property <length> col_status_w: 120px;
+    in-out property <bool> show_youtube_dialog: false;
+    in-out property <bool> show_ffmpeg_prompt: false;
+    in-out property <bool> show_ytdlp_prompt: false;
+    in-out property <string> youtube_url: "";
+
+    // Encoding State
+    in-out property <bool> is_encoding: false;
+    in-out property <bool> is_paused: false;
+    in-out property <float> conversion_progress: 0.0;
+    in-out property <string> status_text: "Ready. Use 'Add Sources' or 'Add from YouTube' to begin.";
+
+    // Selected Queue Item Info
+    in-out property <int> selected_queue_id: -1;
+    in-out property <SelectedMediaInfo> selected_info: {
+        has_selection: false,
+        is_youtube: false,
+        media_category: "-",
+        status: "-",
+        source_path: "-",
+        destination_path: "-",
+        format: "-",
+        video_encoder: "-",
+        video_bitrate: "-",
+        resolution: "-",
+        aspect_ratio: "-",
+        fps: "-",
+        color_space: "-",
+        audio_encoder: "-",
+        audio_bitrate: "-",
+        sampling_rate: "-",
+        karaoke_stemming: "Disabled",
+        dpi: "-",
+        bit_depth: "-",
+        hdr: "No",
+    };
+
+    in-out property <AppSettingsConfig> settings_config: {
+        language: "English (en)",
+        output_same_as_source: true,
+        custom_output_dir: "",
+        karaoke_lr_prefix: "_Karaoke_LR",
+        vocal_stem_prefix: "_Vocals",
+        instrumental_stem_prefix: "_Instrumental",
+        default_prefix: "",
+        ffmpeg_mode: "System",
+        ffmpeg_path: "ffmpeg",
+        ytdlp_mode: "System",
+        ytdlp_path: "yt-dlp",
+        ytdlp_cookies_from: "None",
+        ytdlp_cookies_value: "",
+        ytdlp_browser_profile: "",
+        enable_vocal_remover: false,
+        current_vram_mb: 0,
+        vocal_remover_engine: "MDX-NET (Fast)",
+        separation_machine: "Local",
+        separation_mode: "GPU",
+        separation_model: "UVR-MDX-NET_Main_406.onnx",
+        separation_segment_size: 128,
+        audio_separator_path: "",
+        separation_server_host: "",
+        separation_server_port: "",
+        separation_server_token: "",
+        enable_mcp_server: false,
+        enable_debugging: false,
+    };
+
+    in-out property <[QueueItem]> queue_items: [];
+    property <bool> ytdlp_add_disabled: (root.settings_config.ytdlp_mode == "External (Custom Path)" || root.settings_config.ytdlp_mode == "external") && root.settings_config.ytdlp_path == "";
+
+    // Callbacks
+    callback add_photo_clicked();
+    callback add_audio_clicked();
+    callback add_video_clicked();
+    callback open_youtube_dialog_clicked();
+    callback paste_youtube_url_clicked();
+    callback prompt_browse_ffmpeg();
+    callback prompt_browse_ytdlp();
+    callback add_youtube_submitted(string);
+    callback youtube_probe_ready();
+    callback queue_item_sync(int, string, string, float, string);
+    callback open_config_folder_clicked();
+    callback open_url_clicked(string);
+    callback open_log_viewer_clicked();
+    callback open_about_clicked();
+    callback exit_clicked();
+
+    callback start_encode_clicked();
+    callback separation_warning_use_suggestion();
+    callback separation_warning_continue();
+    callback vocal_remover_toggled(bool);
+    callback separation_mode_changed(string);
+    callback pause_encode_clicked();
+    callback stop_encode_clicked();
+
+    callback select_queue_item(int);
+    callback edit_queue_item(int);
+    callback skip_or_reset_queue_item(int);
+    callback delete_queue_item(int);
+    callback open_queue_file(int);
+    callback open_queue_source_location(int);
+    callback open_queue_dest_location(int);
+    callback clear_completed_queue();
+    callback clear_all_queue();
+    callback exif_info_clicked();
+
+    callback browse_output_dir();
+    callback browse_ffmpeg();
+    callback browse_ytdlp();
+    callback browse_vocal_remover();
+    callback save_settings();
+
+    VerticalBox {
+        padding: 0px;
+        spacing: 0px;
+
+        // Top Menu Bar
+        Rectangle {
+            height: 32px;
+            background: #21252b;
+            border-width: 1px;
+            border-color: #2c313a;
+
+            HorizontalBox {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 4px;
+
+                MenuBarButton {
+                    label: Lang.menu_file;
+                    active: root.open_menu == "file" || root.open_menu == "file_add_sources";
+                    clicked => {
+                        root.actions_menu_item_id = -1;
+                        root.open_menu = (root.open_menu == "file" || root.open_menu == "file_add_sources") ? "" : "file";
+                    }
+                }
+                MenuBarButton {
+                    label: Lang.menu_queue;
+                    active: root.open_menu == "queue";
+                    clicked => {
+                        root.actions_menu_item_id = -1;
+                        root.open_menu = root.open_menu == "queue" ? "" : "queue";
+                    }
+                }
+                MenuBarButton {
+                    label: Lang.menu_view;
+                    active: root.open_menu == "view";
+                    clicked => {
+                        root.actions_menu_item_id = -1;
+                        root.open_menu = root.open_menu == "view" ? "" : "view";
+                    }
+                }
+                MenuBarButton {
+                    label: Lang.menu_help;
+                    active: root.open_menu == "help";
+                    clicked => {
+                        root.actions_menu_item_id = -1;
+                        root.open_menu = root.open_menu == "help" ? "" : "help";
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text {
+                    text: "Queue: " + root.queue_items.length + " item(s)";
+                    color: #8b949e;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Toolbar (HandBrake style)
+        Rectangle {
+            height: 44px;
+            background: #262a33;
+            border-width: 1px;
+            border-color: #2c313a;
+
+            HorizontalBox {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+
+                Rectangle {
+                    width: 118px;
+                    height: 28px;
+                    background: add_src_touch.has-hover ? #3b4252 : #2e3440;
+                    border-radius: 4px;
+                    border-width: 1px;
+                    border-color: root.open_menu == "toolbar_add_sources" ? #58a6ff : #4c566a;
+
+                    HorizontalBox {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 6px;
+                        Text {
+                            text: Lang.add_sources;
+                            color: #ffffff;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        Rectangle {
+                            width: 10px;
+                            height: 10px;
+                            Path {
+                                width: 8px;
+                                height: 6px;
+                                x: 1px;
+                                y: 3px;
+                                fill: #ffffff;
+                                MoveTo { x: 0; y: 0; }
+                                LineTo { x: 8; y: 0; }
+                                LineTo { x: 4; y: 5; }
+                                Close {}
+                            }
+                        }
+                    }
+
+                    add_src_touch := TouchArea {
+                        clicked => {
+                            root.actions_menu_item_id = -1;
+                            root.open_menu = root.open_menu == "toolbar_add_sources" ? "" : "toolbar_add_sources";
+                        }
+                    }
+                }
+                Button {
+                    text: Lang.add_from_youtube;
+                    enabled: !root.ytdlp_add_disabled;
+                    clicked => {
+                        root.open_menu = "";
+                        root.actions_menu_item_id = -1;
+                        root.open_youtube_dialog_clicked();
+                    }
+                }
+                Button {
+                    text: Lang.toolbar_log_viewer;
+                    clicked => {
+                        root.open_menu = "";
+                        root.actions_menu_item_id = -1;
+                        root.open_log_viewer_clicked();
+                    }
+                }
+                Button {
+                    text: Lang.toolbar_settings;
+                    clicked => {
+                        root.open_menu = "";
+                        root.actions_menu_item_id = -1;
+                        root.active_page = "settings";
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text {
+                    text: root.active_page == "main" ? "Workspace" : "Settings";
+                    color: #58a6ff;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Main Content Area
+        if root.active_page == "main" : VerticalBox {
+            padding: 12px;
+            spacing: 10px;
+            vertical-stretch: 1;
+
+            // Split Workspace: Left = Queue, Right = Summary / Photo / Video / Audio
+            HorizontalBox {
+                spacing: 12px;
+                vertical-stretch: 1;
+
+                // LEFT: Queue Panel
+                Rectangle {
+                    horizontal-stretch: 5;
+                    background: #21252b;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #30363d;
+
+                    VerticalBox {
+                        padding: 10px;
+                        spacing: 8px;
+
+                        HorizontalBox {
+                            spacing: 8px;
+                            Text {
+                                text: Lang.queue_title;
+                                font-size: 14px;
+                                font-weight: 700;
+                                color: #ffffff;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            Button {
+                                text: Lang.clear_done;
+                                clicked => { root.clear_completed_queue(); }
+                            }
+                            Button {
+                                text: Lang.clear_all;
+                                clicked => { root.clear_all_queue(); }
+                            }
+                        }
+
+                        // Scrollable Queue Table (Horizontal + Vertical) with Resizable Columns
+                        ScrollView {
+                            vertical-stretch: 1;
+                            content-width: max(self.width, root.col_filename_w + root.col_preset_w + root.col_action_w + root.col_status_w + 48px);
+
+                            VerticalBox {
+                                alignment: start;
+                                padding: 0px;
+                                spacing: 6px;
+                                width: max(parent.width, root.col_filename_w + root.col_preset_w + root.col_action_w + root.col_status_w + 48px);
+
+                                // Table Header: Filename, Preset, Action, Status (with drag splitters)
+                                Rectangle {
+                                    height: 30px;
+                                    background: #2c313a;
+                                    border-radius: 4px;
+                                    HorizontalBox {
+                                        padding-left: 8px;
+                                        padding-right: 8px;
+                                        spacing: 0px;
+
+                                        Text { text: Lang.filename; color: #ffffff; font-weight: 700; font-size: 11px; width: root.col_filename_w; vertical-alignment: center; overflow: elide; }
+                                        Rectangle {
+                                            width: 8px;
+                                            background: fn_split.has-hover ? #58a6ff : transparent;
+                                            fn_split := TouchArea {
+                                                mouse-cursor: col-resize;
+                                                property <length> start_w;
+                                                pointer-event(ev) => {
+                                                    if (ev.kind == PointerEventKind.down) {
+                                                        self.start_w = root.col_filename_w;
+                                                    }
+                                                }
+                                                moved => {
+                                                    if (self.pressed) {
+                                                        root.col_filename_w = max(80px, self.start_w + (self.mouse-x - self.pressed-x));
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Text { text: Lang.queue_preset; color: #ffffff; font-weight: 700; font-size: 11px; width: root.col_preset_w; vertical-alignment: center; overflow: elide; }
+                                        Rectangle {
+                                            width: 8px;
+                                            background: pr_split.has-hover ? #58a6ff : transparent;
+                                            pr_split := TouchArea {
+                                                mouse-cursor: col-resize;
+                                                property <length> start_w;
+                                                pointer-event(ev) => {
+                                                    if (ev.kind == PointerEventKind.down) {
+                                                        self.start_w = root.col_preset_w;
+                                                    }
+                                                }
+                                                moved => {
+                                                    if (self.pressed) {
+                                                        root.col_preset_w = max(80px, self.start_w + (self.mouse-x - self.pressed-x));
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Text { text: Lang.action; color: #ffffff; font-weight: 700; font-size: 11px; width: root.col_action_w; vertical-alignment: center; overflow: elide; }
+                                        Rectangle {
+                                            width: 8px;
+                                            background: ac_split.has-hover ? #58a6ff : transparent;
+                                            ac_split := TouchArea {
+                                                mouse-cursor: col-resize;
+                                                property <length> start_w;
+                                                pointer-event(ev) => {
+                                                    if (ev.kind == PointerEventKind.down) {
+                                                        self.start_w = root.col_action_w;
+                                                    }
+                                                }
+                                                moved => {
+                                                    if (self.pressed) {
+                                                        root.col_action_w = max(216px, self.start_w + (self.mouse-x - self.pressed-x));
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Text { text: Lang.queue_status; color: #ffffff; font-weight: 700; font-size: 11px; width: root.col_status_w; vertical-alignment: center; overflow: elide; }
+                                        Rectangle {
+                                            width: 8px;
+                                            background: st_split.has-hover ? #58a6ff : transparent;
+                                            st_split := TouchArea {
+                                                mouse-cursor: col-resize;
+                                                property <length> start_w;
+                                                pointer-event(ev) => {
+                                                    if (ev.kind == PointerEventKind.down) {
+                                                        self.start_w = root.col_status_w;
+                                                    }
+                                                }
+                                                moved => {
+                                                    if (self.pressed) {
+                                                        root.col_status_w = max(70px, self.start_w + (self.mouse-x - self.pressed-x));
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if root.queue_items.length == 0 : Text {
+                                    text: Lang.queue_empty_msg;
+                                    color: #8b949e;
+                                    font-size: 12px;
+                                    horizontal-alignment: center;
+									vertical-alignment: center;
+									height: 100%;
+                                }
+
+                                for item in root.queue_items : row := Rectangle {
+                                    property <bool> is_finished: item.status == "Done" || item.status == "Partial Success" || item.status == "Fail" || item.status == "Failed" || item.status == "Stopped";
+                                    property <bool> lock_actions: root.is_encoding && !self.is_finished;
+
+                                    min-height: 44px;
+                                    background: item.id == root.selected_queue_id ? #2b3545 :
+                                                (item.status == "Processing" ? #1f3349 :
+                                                (item.skipped ? #24262b : #262a33));
+                                    border-radius: 4px;
+                                    border-width: 1px;
+                                    border-color: item.id == root.selected_queue_id ? #58a6ff : #30363d;
+
+                                    TouchArea {
+                                        clicked => { root.select_queue_item(item.id); }
+                                    }
+
+                                    HorizontalBox {
+                                        padding-left: 8px;
+                                        padding-right: 8px;
+                                        padding-top: 6px;
+                                        padding-bottom: 6px;
+                                        spacing: 8px;
+                                        alignment: start;
+
+                                        Rectangle {
+                                            width: root.col_filename_w;
+                                            clip: true;
+                                            Text {
+                                                width: 100%;
+                                                text: item.filename;
+                                                color: item.skipped ? #6e7681 : #ffffff;
+                                                font-size: 11px;
+                                                overflow: elide;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        Rectangle {
+                                            width: root.col_preset_w;
+                                            clip: true;
+                                            Text {
+                                                width: 100%;
+                                                text: item.preset;
+                                                color: item.skipped ? #6e7681 : #c9d1d9;
+                                                font-size: 11px;
+                                                overflow: elide;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        // Action column: Skip/Reset, Edit, Actions (vector arrow), Vector Red X Delete
+                                        Rectangle {
+                                            width: root.col_action_w;
+                                            clip: true;
+
+                                            HorizontalBox {
+                                                spacing: 4px;
+                                                padding: 0px;
+                                                alignment: start;
+
+                                                Rectangle {
+                                                    width: 52px;
+                                                    height: 26px;
+                                                    background: !row.lock_actions && skip_touch.has-hover ? #3b4252 : (row.lock_actions ? #22262e : #2e3440);
+                                                    border-radius: 4px;
+                                                    border-width: 1px;
+                                                    border-color: #4c566a;
+                                                    Text {
+                                                        text: (item.skipped || row.is_finished) ? Lang.queue_reset : Lang.queue_skip;
+                                                        color: row.lock_actions ? #6e7681 : #ffffff;
+                                                        font-size: 11px;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+                                                    skip_touch := TouchArea {
+                                                        enabled: !row.lock_actions;
+                                                        clicked => { root.skip_or_reset_queue_item(item.id); }
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    property <bool> lock_edit: row.lock_actions || row.is_finished;
+                                                    width: 44px;
+                                                    height: 26px;
+                                                    background: !self.lock_edit && edit_touch.has-hover ? #3b4252 : (self.lock_edit ? #22262e : #2e3440);
+                                                    border-radius: 4px;
+                                                    border-width: 1px;
+                                                    border-color: #4c566a;
+                                                    Text {
+                                                        text: Lang.queue_edit;
+                                                        color: parent.lock_edit ? #6e7681 : #ffffff;
+                                                        font-size: 11px;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+                                                    edit_touch := TouchArea {
+                                                        enabled: !parent.lock_edit;
+                                                        clicked => { root.edit_queue_item(item.id); }
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    width: 76px;
+                                                    height: 26px;
+                                                    background: act_touch.has-hover ? #3b4252 : #2e3440;
+                                                    border-radius: 4px;
+                                                    border-width: 1px;
+                                                    border-color: root.actions_menu_item_id == item.id ? #58a6ff : #4c566a;
+                                                    HorizontalBox {
+                                                        padding-left: 8px;
+                                                        padding-right: 6px;
+                                                        spacing: 4px;
+                                                        Text {
+                                                            text: Lang.queue_actions;
+                                                            color: #ffffff;
+                                                            font-size: 11px;
+                                                            vertical-alignment: center;
+                                                            horizontal-stretch: 1;
+                                                        }
+                                                        Rectangle {
+                                                            width: 8px;
+                                                            height: 8px;
+                                                            Path {
+                                                                width: 8px;
+                                                                height: 5px;
+                                                                x: 0px;
+                                                                y: 2px;
+                                                                fill: #ffffff;
+                                                                MoveTo { x: 0; y: 0; }
+                                                                LineTo { x: 8; y: 0; }
+                                                                LineTo { x: 4; y: 5; }
+                                                                Close {}
+                                                            }
+                                                        }
+                                                    }
+                                                    act_touch := TouchArea {
+                                                        clicked => {
+                                                            root.open_menu = "";
+                                                            if (root.actions_menu_item_id == item.id) {
+                                                                root.actions_menu_item_id = -1;
+                                                            } else {
+                                                                root.actions_menu_item_id = item.id;
+                                                                root.actions_menu_can_open_file = !item.is_youtube || item.status == "Done";
+                                                                root.actions_menu_x = self.absolute-position.x;
+                                                                root.actions_menu_y = self.absolute-position.y + 28px;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                // Vector Red Cross Delete Icon + Root-Level Hover Tooltip
+                                                Rectangle {
+                                                    width: 28px;
+                                                    height: 26px;
+                                                    background: !row.lock_actions && del_touch.has-hover ? #5c1f24 : transparent;
+                                                    border-radius: 4px;
+
+                                                    Path {
+                                                        width: 12px;
+                                                        height: 12px;
+                                                        x: 8px;
+                                                        y: 7px;
+                                                        stroke: row.lock_actions ? #6e7681 : #f85149;
+                                                        stroke-width: 2px;
+                                                        MoveTo { x: 0; y: 0; }
+                                                        LineTo { x: 12; y: 12; }
+                                                        MoveTo { x: 12; y: 0; }
+                                                        LineTo { x: 0; y: 12; }
+                                                    }
+
+                                                    del_touch := TouchArea {
+                                                        enabled: !row.lock_actions;
+                                                        clicked => {
+                                                            root.delete_tooltip_visible = false;
+                                                            root.delete_queue_item(item.id);
+                                                        }
+                                                        changed has-hover => {
+                                                            root.delete_tooltip_visible = self.has-hover;
+                                                            root.delete_tooltip_x = max(8px, self.absolute-position.x - 140px);
+                                                            root.delete_tooltip_y = max(36px, self.absolute-position.y - 28px);
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Status column (clipped so it never bleeds over Action buttons)
+                                        Rectangle {
+                                            width: root.col_status_w;
+                                            clip: true;
+
+                                            VerticalBox {
+                                                padding: 0px;
+                                                spacing: 2px;
+                                                alignment: center;
+
+                                                HorizontalBox {
+                                                    padding: 0px;
+                                                    spacing: 5px;
+                                                    alignment: start;
+
+                                                    Text {
+                                                        text: (item.status == "Processing" || item.status == "Downloading" || item.status == "Merging" || item.status == "Demuxing" || item.status == "Separating audio" || item.status == "Muxing" || item.status == "Remuxing") ?
+                                                            (item.status + " " + Math.round(item.progress * 100) + "%") :
+                                                            item.status;
+                                                        color: item.status == "Done" ? #3fb950 :
+                                                               (item.status == "Partial Success" ? #eab308 :
+                                                               ((item.status == "Processing" || item.status == "Downloading" || item.status == "Merging" || item.status == "Checking" || item.status == "Demuxing" || item.status == "Separating audio" || item.status == "Muxing" || item.status == "Remuxing") ? #58a6ff :
+                                                               ((item.status == "Fail" || item.status == "Failed") ? #f85149 :
+                                                               (item.skipped ? #d29922 : #ffffff))));
+                                                        font-size: 11px;
+                                                        font-weight: 600;
+                                                        overflow: elide;
+                                                        vertical-alignment: center;
+                                                    }
+
+                                                    if (item.status == "Fail" || item.status == "Failed" || item.status == "Partial Success") : Rectangle {
+                                                        width: 18px;
+                                                        height: 18px;
+                                                        border-radius: 9px;
+                                                        background: why_touch.has-hover ? #3b4252 : #2b313c;
+                                                        border-width: 1px;
+                                                        border-color: item.status == "Partial Success" ? #eab308 : #f85149;
+
+                                                        Text {
+                                                            text: "?";
+                                                            color: item.status == "Partial Success" ? #eab308 : #f85149;
+                                                            font-size: 11px;
+                                                            font-weight: 700;
+                                                            horizontal-alignment: center;
+                                                            vertical-alignment: center;
+                                                        }
+
+                                                        why_touch := TouchArea {
+                                                            clicked => {
+                                                                root.see_why_tooltip_visible = false;
+                                                                root.error_dialog_title = item.status + " — " + item.filename;
+                                                                root.error_dialog_detail = item.error_message != "" ? item.error_message : "No additional error details were recorded. Check View -> Log Viewer for full output.";
+                                                                root.show_error_dialog = true;
+                                                            }
+                                                            changed has-hover => {
+                                                                root.see_why_tooltip_visible = self.has-hover;
+                                                                root.see_why_tooltip_x = max(8px, self.absolute-position.x - 24px);
+                                                                root.see_why_tooltip_y = max(36px, self.absolute-position.y - 26px);
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                if (item.status == "Processing" || item.status == "Downloading" || item.status == "Merging" || item.status == "Demuxing" || item.status == "Separating audio" || item.status == "Muxing" || item.status == "Remuxing") : ProgressIndicator {
+                                                    height: 6px;
+                                                    progress: item.progress;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // RIGHT: Dark Tabbed Info Panel (Summary, Photo, Video, Audio)
+                Rectangle {
+                    horizontal-stretch: 3;
+                    background: #21252b;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #30363d;
+
+                    VerticalBox {
+                        padding: 10px;
+                        spacing: 10px;
+
+                        // Custom Dark Tab Header Bar
+                        HorizontalBox {
+                            spacing: 6px;
+                            padding: 0px;
+                            DarkTabButton {
+                                label: Lang.tab_summary;
+                                active: root.active_tab == "summary";
+                                clicked => { root.active_tab = "summary"; }
+                            }
+                            DarkTabButton {
+                                label: Lang.tab_photo;
+                                active: root.active_tab == "photo";
+                                clicked => { root.active_tab = "photo"; }
+                            }
+                            DarkTabButton {
+                                label: Lang.tab_video;
+                                active: root.active_tab == "video";
+                                clicked => { root.active_tab = "video"; }
+                            }
+                            DarkTabButton {
+                                label: Lang.tab_audio;
+                                active: root.active_tab == "audio";
+                                clicked => { root.active_tab = "audio"; }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+
+                        // Tab Body (alignment: start removes unwanted vertical gaps)
+                        ScrollView {
+                            vertical-stretch: 1;
+                            VerticalBox {
+                                alignment: start;
+                                padding: 6px;
+                                spacing: 8px;
+
+                                // SUMMARY TAB
+                                if root.active_tab == "summary" : VerticalBox {
+                                    alignment: start;
+                                    padding: 0px;
+                                    spacing: 8px;
+
+                                    Text {
+                                        text: Lang.media_info;
+                                        font-size: 14px;
+                                        font-weight: 700;
+                                        color: #58a6ff;
+                                    }
+
+                                    if !root.selected_info.has_selection : Text {
+                                        text: Lang.media_info_empty_msg;
+                                        color: #8b949e;
+                                        font-size: 12px;
+                                        wrap: word-wrap;
+										horizontal-alignment: center;
+                                    }
+
+                                    if root.selected_info.has_selection : VerticalBox {
+                                        alignment: start;
+                                        padding: 0px;
+                                        spacing: 8px;
+
+                                        InfoRow { label: Lang.tab_media_category; value: root.selected_info.media_category; }
+                                        InfoRow { label: Lang.tab_status; value: root.selected_info.status; }
+                                        if !root.selected_info.is_youtube : InfoRow { label: Lang.tab_source; value: root.selected_info.source_path; }
+                                        if root.selected_info.is_youtube : HorizontalBox {
+                                            spacing: 8px;
+                                            padding: 0px;
+                                            Text { text: Lang.tab_source; width: 145px; color: #8b949e; font-size: 12px; vertical-alignment: center; }
+                                            TouchArea {
+                                                horizontal-stretch: 1;
+                                                mouse-cursor: pointer;
+                                                clicked => { root.open_url_clicked(root.selected_info.source_path); }
+                                                Text {
+                                                    text: root.selected_info.source_path;
+                                                    color: #58a6ff;
+                                                    font-size: 12px;
+                                                    wrap: word-wrap;
+                                                    width: 100%;
+                                                }
+                                            }
+                                        }
+                                        InfoRow { label: Lang.tab_destination; value: root.selected_info.destination_path; }
+                                        InfoRow { label: Lang.tab_format; value: root.selected_info.source_format; }
+
+                                        if root.selected_info.media_category == "Photo" : VerticalBox {
+                                            alignment: start;
+                                            padding: 0px;
+                                            spacing: 8px;
+                                            InfoRow { label: Lang.tab_resolution; value: root.selected_info.source_resolution; }
+                                            InfoRow { label: Lang.tab_aspect_ratio; value: root.selected_info.source_aspect_ratio; }
+                                            InfoRow { label: Lang.tab_dpi; value: root.selected_info.source_dpi; }
+                                            InfoRow { label: Lang.tab_bit_depth; value: root.selected_info.source_bit_depth; }
+                                            InfoRow { label: Lang.tab_hdr; value: root.selected_info.source_hdr; }
+                                            HorizontalBox {
+                                                padding-top: 4px;
+                                                Button {
+                                                    text: Lang.tab_exif_btn;
+                                                    clicked => { root.exif_info_clicked(); }
+                                                }
+                                                Rectangle { horizontal-stretch: 1; }
+                                            }
+                                        }
+
+                                        if root.selected_info.media_category == "Audio" : VerticalBox {
+                                            alignment: start;
+                                            padding: 0px;
+                                            spacing: 8px;
+                                            InfoRow { label: Lang.tab_audio_encoder; value: root.selected_info.source_audio_encoder; }
+                                            if !root.selected_info.is_youtube : InfoRow { label: Lang.tab_audio_bitrate; value: root.selected_info.source_audio_bitrate; }
+                                            if !root.selected_info.is_youtube : InfoRow { label: Lang.tab_sampling_rate; value: root.selected_info.source_sampling_rate; }
+                                            if !root.selected_info.is_youtube : HorizontalBox {
+                                                padding-top: 4px;
+                                                Button {
+                                                    text: Lang.tab_exif_btn;
+                                                    clicked => { root.exif_info_clicked(); }
+                                                }
+                                                Rectangle { horizontal-stretch: 1; }
+                                            }
+                                        }
+
+                                        if root.selected_info.media_category == "Video" : VerticalBox {
+                                            alignment: start;
+                                            padding: 0px;
+                                            spacing: 8px;
+                                            InfoRow { label: Lang.tab_video_encoder; value: root.selected_info.source_video_encoder; }
+                                            if !root.selected_info.is_youtube : InfoRow { label: Lang.tab_video_bitrate; value: root.selected_info.source_video_bitrate; }
+                                            if !root.selected_info.is_youtube : InfoRow { label: Lang.tab_resolution; value: root.selected_info.source_resolution; }
+                                            if !root.selected_info.is_youtube : InfoRow { label: Lang.tab_fps; value: root.selected_info.source_fps; }
+                                            if !root.selected_info.is_youtube : InfoRow { label: Lang.tab_color_space; value: root.selected_info.source_color_space; }
+                                            InfoRow { label: Lang.tab_audio_encoder; value: root.selected_info.source_audio_encoder; }
+                                            if !root.selected_info.is_youtube : HorizontalBox {
+                                                padding-top: 4px;
+                                                Button {
+                                                    text: Lang.tab_exif_btn;
+                                                    clicked => { root.exif_info_clicked(); }
+                                                }
+                                                Rectangle { horizontal-stretch: 1; }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // PHOTO TAB (hidden when Audio or Video is selected)
+                                if root.active_tab == "photo" : VerticalBox {
+                                    alignment: start;
+                                    padding: 0px;
+                                    spacing: 8px;
+                                    if root.selected_info.has_selection && root.selected_info.media_category == "Photo" : VerticalBox {
+                                        alignment: start;
+                                        padding: 0px;
+                                        spacing: 8px;
+                                        Text {
+                                            text: Lang.tab_photo_settings;
+                                            font-size: 14px;
+                                            font-weight: 700;
+                                            color: #58a6ff;
+                                        }
+                                        InfoRow { label: Lang.tab_format; value: root.selected_info.format; }
+                                        InfoRow { label: Lang.tab_resolution; value: root.selected_info.resolution; }
+                                        InfoRow { label: Lang.tab_aspect_ratio; value: root.selected_info.aspect_ratio; }
+                                        InfoRow { label: Lang.tab_dpi; value: root.selected_info.dpi; }
+                                        InfoRow { label: Lang.tab_bit_depth; value: root.selected_info.bit_depth; }
+                                        InfoRow { label: Lang.tab_hdr; value: root.selected_info.hdr; }
+                                    }
+                                    if !root.selected_info.has_selection || root.selected_info.media_category != "Photo" : Text {
+                                        text: Lang.tab_photo_empty_msg;
+                                        color: #8b949e;
+                                        font-size: 12px;
+										horizontal-alignment: center;
+                                    }
+                                }
+
+                                // VIDEO TAB (hidden when Photo or Audio is selected)
+                                if root.active_tab == "video" : VerticalBox {
+                                    alignment: start;
+                                    padding: 0px;
+                                    spacing: 8px;
+                                    if root.selected_info.has_selection && root.selected_info.media_category == "Video" : VerticalBox {
+                                        alignment: start;
+                                        padding: 0px;
+                                        spacing: 8px;
+                                        Text {
+                                            text: Lang.tab_video_settings;
+                                            font-size: 14px;
+                                            font-weight: 700;
+                                            color: #58a6ff;
+                                        }
+                                        InfoRow { label: Lang.tab_format; value: root.selected_info.format; }
+                                        InfoRow { label: Lang.tab_video_encoder; value: root.selected_info.video_encoder; }
+                                        InfoRow { label: Lang.tab_video_bitrate; value: root.selected_info.video_bitrate; }
+                                        InfoRow { label: Lang.tab_resolution; value: root.selected_info.resolution; }
+                                        InfoRow { label: Lang.tab_fps; value: root.selected_info.fps; }
+                                        InfoRow { label: Lang.tab_aspect_ratio; value: root.selected_info.aspect_ratio; }
+                                        InfoRow { label: Lang.tab_color_space; value: root.selected_info.color_space; }
+                                    }
+                                    if !root.selected_info.has_selection || root.selected_info.media_category != "Video" : Text {
+                                        text: Lang.tab_video_empty_msg;
+                                        color: #8b949e;
+                                        font-size: 12px;
+										horizontal-alignment: center;
+                                    }
+                                }
+
+                                // AUDIO TAB (hidden when Photo is selected)
+                                if root.active_tab == "audio" : VerticalBox {
+                                    alignment: start;
+                                    padding: 0px;
+                                    spacing: 8px;
+                                    if root.selected_info.has_selection && root.selected_info.media_category != "Photo" : VerticalBox {
+                                        alignment: start;
+                                        padding: 0px;
+                                        spacing: 8px;
+                                        Text {
+                                            text: Lang.tab_audio_settings;
+                                            font-size: 14px;
+                                            font-weight: 700;
+                                            color: #58a6ff;
+                                        }
+                                        if root.selected_info.media_category == "Audio" : InfoRow {
+                                            label: Lang.tab_format;
+                                            value: root.selected_info.format;
+                                        }
+                                        InfoRow { label: Lang.tab_audio_encoder; value: root.selected_info.audio_encoder; }
+                                        if !root.selected_info.is_youtube : InfoRow { label: Lang.tab_audio_bitrate; value: root.selected_info.audio_bitrate; }
+                                        if !root.selected_info.is_youtube : InfoRow { label: Lang.tab_sampling_rate; value: root.selected_info.sampling_rate; }
+                                        if !root.selected_info.is_youtube : InfoRow { label: Lang.tab_karaoke_stemming; value: root.selected_info.karaoke_stemming; }
+                                    }
+                                    if !root.selected_info.has_selection || root.selected_info.media_category == "Photo" : Text {
+                                        text: Lang.tab_audio_empty_msg;
+                                        color: #8b949e;
+                                        font-size: 12px;
+										horizontal-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom Control Bar: Start Encode / Pause (yellow) / Resume (green) / Stop (red)
+            Rectangle {
+                height: 56px;
+                background: #21252b;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: #30363d;
+
+                HorizontalBox {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 12px;
+
+                    if !root.is_encoding : ColoredActionButton {
+                        label: Lang.toolbar_start;
+                        btn_width: 110px;
+                        bg_color: #1f6feb;
+                        hover_color: #388bfd;
+                        clicked => { root.start_encode_clicked(); }
+                    }
+
+                    if root.is_encoding : HorizontalBox {
+                        spacing: 8px;
+                        padding: 0px;
+                        ColoredActionButton {
+                            label: root.is_paused ? Lang.toolbar_resume : Lang.toolbar_pause;
+                            btn_width: 90px;
+                            bg_color: root.is_paused ? #2ea043 : #eab308;
+                            hover_color: root.is_paused ? #3fb950 : #facc15;
+                            text_color: root.is_paused ? #ffffff : #111317;
+                            clicked => { root.pause_encode_clicked(); }
+                        }
+                        ColoredActionButton {
+                            label: Lang.toolbar_stop;
+                            btn_width: 80px;
+                            bg_color: #da3633;
+                            hover_color: #f85149;
+                            clicked => { root.stop_encode_clicked(); }
+                        }
+                    }
+
+                    VerticalBox {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        padding: 0px;
+                        alignment: center;
+                        if root.is_encoding : ProgressIndicator {
+                            progress: root.conversion_progress;
+                        }
+                        Text {
+                            text: root.status_text;
+                            color: #c9d1d9;
+                            font-size: 11px;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Settings Page
+        if root.active_page == "settings" : SettingsPanel {
+            vertical-stretch: 1;
+            settings <=> root.settings_config;
+            recommended_model_label: root.recommended_model_label;
+            recommended_segment_size: root.recommended_segment_size;
+            browse_output_dir => { root.browse_output_dir(); }
+            browse_ffmpeg => { root.browse_ffmpeg(); }
+            browse_ytdlp => { root.browse_ytdlp(); }
+            browse_vocal_remover => { root.browse_vocal_remover(); }
+            vocal_remover_toggled(en) => { root.vocal_remover_toggled(en); }
+            separation_mode_changed(m) => { root.separation_mode_changed(m); }
+            save_settings => {
+                root.save_settings();
+                root.active_page = "main";
+            }
+            close_settings => { root.active_page = "main"; }
+        }
+    }
+
+    // Dropdown Overlays
+    if root.open_menu != "" || root.actions_menu_item_id != -1 : TouchArea {
+        x: 0px;
+        y: 32px;
+        width: root.width;
+        height: root.height - 32px;
+        clicked => {
+            root.open_menu = "";
+            root.actions_menu_item_id = -1;
+        }
+    }
+
+    // Floating Actions Dropdown for Queue Row
+    if root.actions_menu_item_id != -1 : Rectangle {
+        x: root.actions_menu_x;
+        y: root.actions_menu_y;
+        width: 210px;
+        height: 96px;
+        background: #252932;
+        border-width: 1px;
+        border-color: #58a6ff;
+        border-radius: 4px;
+        VerticalBox {
+            padding: 4px;
+            spacing: 2px;
+            MenuDropdownItem {
+                label: Lang.queue_open_file;
+                enabled: root.actions_menu_can_open_file;
+                clicked => {
+                    root.open_queue_file(root.actions_menu_item_id);
+                    root.actions_menu_item_id = -1;
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.queue_open_source_location;
+                clicked => {
+                    root.open_queue_source_location(root.actions_menu_item_id);
+                    root.actions_menu_item_id = -1;
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.queue_open_dest_location;
+                clicked => {
+                    root.open_queue_dest_location(root.actions_menu_item_id);
+                    root.actions_menu_item_id = -1;
+                }
+            }
+        }
+    }
+
+    // Floating Root-Level Tooltip for Delete Button
+    if root.delete_tooltip_visible : Rectangle {
+        x: root.delete_tooltip_x;
+        y: root.delete_tooltip_y;
+        width: 195px;
+        height: 24px;
+        background: #16181d;
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: #4c566a;
+        Text {
+            text: Lang.queue_delete_tooltip;
+            color: #ffffff;
+            font-size: 10px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    // Floating Root-Level Tooltip for "See why" (?) Button
+    if root.see_why_tooltip_visible : Rectangle {
+        x: root.see_why_tooltip_x;
+        y: root.see_why_tooltip_y;
+        width: 72px;
+        height: 22px;
+        background: #16181d;
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: #4c566a;
+        Text {
+            text: Lang.queue_see_why_tooltip;
+            color: #ffffff;
+            font-size: 10px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    // Toolbar Add Sources Dropdown
+    if root.open_menu == "toolbar_add_sources" : Rectangle {
+        x: 12px;
+        y: 74px;
+        width: 150px;
+        height: 96px;
+        background: #252932;
+        border-width: 1px;
+        border-color: #3d4452;
+        border-radius: 4px;
+        VerticalBox {
+            padding: 4px;
+            spacing: 2px;
+            MenuDropdownItem {
+                label: Lang.tab_photo;
+                clicked => {
+                    root.open_menu = "";
+                    root.add_photo_clicked();
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.tab_audio;
+                clicked => {
+                    root.open_menu = "";
+                    root.add_audio_clicked();
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.tab_video;
+                clicked => {
+                    root.open_menu = "";
+                    root.add_video_clicked();
+                }
+            }
+        }
+    }
+
+    if root.open_menu == "file" || root.open_menu == "file_add_sources" : Rectangle {
+        x: 8px;
+        y: 32px;
+        width: 210px;
+        height: 154px;
+        background: #252932;
+        border-width: 1px;
+        border-color: #3d4452;
+        border-radius: 4px;
+        VerticalBox {
+            padding: 4px;
+            spacing: 2px;
+            Rectangle {
+                height: 28px;
+                background: file_add_touch.has-hover ? #388bfd : transparent;
+                border-radius: 3px;
+                HorizontalBox {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: Lang.add_sources;
+                        color: #ffffff;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        Path {
+                            width: 5px;
+                            height: 8px;
+                            x: 2px;
+                            y: 0px;
+                            fill: #ffffff;
+                            MoveTo { x: 0; y: 0; }
+                            LineTo { x: 5; y: 4; }
+                            LineTo { x: 0; y: 8; }
+                            Close {}
+                        }
+                    }
+                }
+                file_add_touch := TouchArea {
+                    clicked => {
+                        root.open_menu = root.open_menu == "file_add_sources" ? "file" : "file_add_sources";
+                    }
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.add_from_youtube + "...";
+                enabled: !root.ytdlp_add_disabled;
+                clicked => {
+                    root.open_menu = "";
+                    root.open_youtube_dialog_clicked();
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.menu_show_config_folder;
+                clicked => {
+                    root.open_menu = "";
+                    root.open_config_folder_clicked();
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.menu_settings;
+                clicked => {
+                    root.open_menu = "";
+                    root.active_page = "settings";
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.menu_exit;
+                clicked => {
+                    root.open_menu = "";
+                    root.exit_clicked();
+                }
+            }
+        }
+    }
+
+    // File -> Add Sources Submenu (Photo, Audio, Video)
+    if root.open_menu == "file_add_sources" : Rectangle {
+        x: 198px;
+        y: 36px;
+        width: 140px;
+        height: 96px;
+        background: #252932;
+        border-width: 1px;
+        border-color: #3d4452;
+        border-radius: 4px;
+        VerticalBox {
+            padding: 4px;
+            spacing: 2px;
+            MenuDropdownItem {
+                label: Lang.tab_photo;
+                clicked => {
+                    root.open_menu = "";
+                    root.add_photo_clicked();
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.tab_audio;
+                clicked => {
+                    root.open_menu = "";
+                    root.add_audio_clicked();
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.tab_video;
+                clicked => {
+                    root.open_menu = "";
+                    root.add_video_clicked();
+                }
+            }
+        }
+    }
+
+    if root.open_menu == "queue" : Rectangle {
+        x: 76px;
+        y: 32px;
+        width: 180px;
+        height: 152px;
+        background: #252932;
+        border-width: 1px;
+        border-color: #3d4452;
+        border-radius: 4px;
+        VerticalBox {
+            padding: 4px;
+            spacing: 2px;
+            MenuDropdownItem {
+                label: Lang.toolbar_start;
+                enabled: !root.is_encoding;
+                clicked => {
+                    root.open_menu = "";
+                    root.start_encode_clicked();
+                }
+            }
+            MenuDropdownItem {
+                label: root.is_paused ? Lang.toolbar_resume : Lang.toolbar_pause;
+                enabled: root.is_encoding;
+                clicked => {
+                    root.open_menu = "";
+                    root.pause_encode_clicked();
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.toolbar_stop;
+                enabled: root.is_encoding;
+                clicked => {
+                    root.open_menu = "";
+                    root.stop_encode_clicked();
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.clear_done;
+                clicked => {
+                    root.open_menu = "";
+                    root.clear_completed_queue();
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.clear_all;
+                clicked => {
+                    root.open_menu = "";
+                    root.clear_all_queue();
+                }
+            }
+        }
+    }
+
+    if root.open_menu == "view" : Rectangle {
+        x: 144px;
+        y: 32px;
+        width: 180px;
+        height: 96px;
+        background: #252932;
+        border-width: 1px;
+        border-color: #3d4452;
+        border-radius: 4px;
+        VerticalBox {
+            padding: 4px;
+            spacing: 2px;
+            MenuDropdownItem {
+                label: Lang.menu_main_workspace;
+                clicked => {
+                    root.open_menu = "";
+                    root.active_page = "main";
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.menu_log_viewer;
+                clicked => {
+                    root.open_menu = "";
+                    root.open_log_viewer_clicked();
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.menu_settings;
+                clicked => {
+                    root.open_menu = "";
+                    root.active_page = "settings";
+                }
+            }
+        }
+    }
+
+    if root.open_menu == "help" : Rectangle {
+        x: 212px;
+        y: 32px;
+        width: 180px;
+        height: 40px;
+        background: #252932;
+        border-width: 1px;
+        border-color: #3d4452;
+        border-radius: 4px;
+        VerticalBox {
+            padding: 4px;
+            MenuDropdownItem {
+                label: Lang.menu_about;
+                clicked => {
+                    root.open_menu = "";
+                    root.open_about_clicked();
+                }
+            }
+        }
+    }
+
+    // YouTube URL Modal
+    if root.show_youtube_dialog : Rectangle {
+        background: #00000099;
+        TouchArea { }
+        Rectangle {
+            width: 520px;
+            height: 245px;
+            background: #21252b;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: #3d4452;
+            VerticalBox {
+                padding: 16px;
+                spacing: 10px;
+                Text {
+                    text: Lang.dlg_youtube_title;
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: #ffffff;
+                }
+                Text {
+                    text: Lang.dlg_youtube_notice;
+                    color: #d29922;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+                HorizontalBox {
+                    padding: 0px;
+                    spacing: 8px;
+                    LineEdit {
+                        text <=> root.youtube_url;
+                        enabled: !root.youtube_loading;
+                        placeholder-text: "https://www.youtube.com/watch?v=...";
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: Lang.dlg_paste;
+                        enabled: !root.youtube_loading;
+                        clicked => { root.paste_youtube_url_clicked(); }
+                    }
+                }
+                if root.youtube_error != "" : Text {
+                    text: root.youtube_error;
+                    color: #f85149;
+                    font-size: 11px;
+                    font-weight: 600;
+                }
+                HorizontalBox {
+                    Rectangle { horizontal-stretch: 1; }
+                    Button {
+                        text: Lang.settings_cancel;
+                        enabled: !root.youtube_loading;
+                        clicked => {
+                            root.youtube_error = "";
+                            root.show_youtube_dialog = false;
+                        }
+                    }
+                    if !root.youtube_loading : Button {
+                        text: Lang.dlg_next;
+                        primary: true;
+                        clicked => {
+                            root.youtube_error = "";
+                            root.add_youtube_submitted(root.youtube_url);
+                        }
+                    }
+                    if root.youtube_loading : Rectangle {
+                        width: 90px;
+                        height: 30px;
+                        background: #2b313c;
+                        border-radius: 4px;
+                        border-width: 1px;
+                        border-color: #4c566a;
+
+                        Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            x: 35px;
+                            y: 5px;
+                            border-radius: 10px;
+                            border-width: 2.5px;
+                            border-color: #3a4250;
+
+                            Path {
+                                width: 20px;
+                                height: 20px;
+                                viewbox-width: 20;
+                                viewbox-height: 20;
+                                stroke: #58a6ff;
+                                stroke-width: 2.5px;
+                                transform-rotation: 360deg * mod(animation-tick() / 0.9s, 1);
+                                MoveTo { x: 10; y: 2; }
+                                ArcTo { x: 2; y: 10; radius-x: 8; radius-y: 8; large-arc: true; sweep: true; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // FFmpeg Missing Prompt Modal
+    if root.show_ffmpeg_prompt : Rectangle {
+        background: #00000099;
+        TouchArea { }
+        Rectangle {
+            width: 480px;
+            height: 185px;
+            background: #21252b;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: #d29922;
+            VerticalBox {
+                padding: 16px;
+                spacing: 12px;
+                Text {
+                    text: Lang.dlg_ffmpeg_missing_title;
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: #eab308;
+                }
+                Text {
+                    text: Lang.dlg_ffmpeg_missing_msg;
+                    color: #ffffff;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                HorizontalBox {
+                    spacing: 8px;
+                    Rectangle { horizontal-stretch: 1; }
+                    Button {
+                        text: Lang.settings_cancel;
+                        clicked => { root.show_ffmpeg_prompt = false; }
+                    }
+                    Button {
+                        text: Lang.dlg_open_settings;
+                        clicked => {
+                            root.show_ffmpeg_prompt = false;
+                            root.active_page = "settings";
+                        }
+                    }
+                    Button {
+                        text: Lang.dlg_locate_ffmpeg;
+                        primary: true;
+                        clicked => { root.prompt_browse_ffmpeg(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // YT-DLP Missing Prompt Modal
+    if root.show_ytdlp_prompt : Rectangle {
+        background: #00000099;
+        TouchArea { }
+        Rectangle {
+            width: 480px;
+            height: 185px;
+            background: #21252b;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: #d29922;
+            VerticalBox {
+                padding: 16px;
+                spacing: 12px;
+                Text {
+                    text: Lang.dlg_ytdlp_missing_title;
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: #eab308;
+                }
+                Text {
+                    text: Lang.dlg_ytdlp_missing_msg;
+                    color: #ffffff;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                HorizontalBox {
+                    spacing: 8px;
+                    Rectangle { horizontal-stretch: 1; }
+                    Button {
+                        text: Lang.settings_cancel;
+                        clicked => { root.show_ytdlp_prompt = false; }
+                    }
+                    Button {
+                        text: Lang.dlg_open_settings;
+                        clicked => {
+                            root.show_ytdlp_prompt = false;
+                            root.active_page = "settings";
+                        }
+                    }
+                    Button {
+                        text: Lang.dlg_locate_ytdlp;
+                        primary: true;
+                        clicked => { root.prompt_browse_ytdlp(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // Queue Error Detail Modal ("See why")
+    if root.show_error_dialog : Rectangle {
+        background: #00000099;
+        TouchArea { }
+        Rectangle {
+            width: 560px;
+            height: 300px;
+            background: #21252b;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: #f85149;
+            VerticalBox {
+                padding: 16px;
+                spacing: 10px;
+                Text {
+                    text: root.error_dialog_title;
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: #f85149;
+                    overflow: elide;
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: #16181d;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #30363d;
+                    ScrollView {
+                        VerticalBox {
+                            padding: 10px;
+                            Text {
+                                text: root.error_dialog_detail;
+                                color: #e6edf3;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+                HorizontalBox {
+                    Rectangle { horizontal-stretch: 1; }
+                    Button {
+                        text: Lang.dlg_open_log_viewer;
+                        clicked => {
+                            root.show_error_dialog = false;
+                            root.open_log_viewer_clicked();
+                        }
+                    }
+                    Button {
+                        text: Lang.dlg_close;
+                        primary: true;
+                        clicked => { root.show_error_dialog = false; }
+                    }
+                }
+            }
+        }
+    }
+
+    // Pre-Start Separation Profile Mismatch Confirmation Modal
+    if root.show_separation_warning_dialog : Rectangle {
+        background: #00000099;
+        TouchArea { }
+        Rectangle {
+            width: 560px;
+            height: 245px;
+            background: #21252b;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: #d29922;
+            VerticalBox {
+                padding: 16px;
+                spacing: 12px;
+                Text {
+                    text: Lang.dlg_sep_warning_title;
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: #eab308;
+                }
+                Text {
+                    text: root.separation_warning_text;
+                    color: #e6edf3;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    vertical-stretch: 1;
+                }
+                HorizontalBox {
+                    spacing: 10px;
+                    Rectangle { horizontal-stretch: 1; }
+
+                    // Cancel (Blue)
+                    Rectangle {
+                        width: 90px;
+                        height: 32px;
+                        border-radius: 5px;
+                        background: cancel_warn_ta.has-hover ? #388bfd : #1f6feb;
+                        Text {
+                            text: Lang.settings_cancel;
+                            color: #ffffff;
+                            font-size: 12px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        cancel_warn_ta := TouchArea {
+                            clicked => { root.show_separation_warning_dialog = false; }
+                        }
+                    }
+
+                    // Use Suggestion Settings (Green)
+                    Rectangle {
+                        width: 185px;
+                        height: 32px;
+                        border-radius: 5px;
+                        background: suggest_warn_ta.has-hover ? #2ea043 : #238636;
+                        Text {
+                            text: Lang.dlg_use_suggestion;
+                            color: #ffffff;
+                            font-size: 12px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        suggest_warn_ta := TouchArea {
+                            clicked => {
+                                root.show_separation_warning_dialog = false;
+                                root.separation_warning_use_suggestion();
+                            }
+                        }
+                    }
+
+                    // Continue (Yellow)
+                    Rectangle {
+                        width: 105px;
+                        height: 32px;
+                        border-radius: 5px;
+                        background: cont_warn_ta.has-hover ? #e3b341 : #d29922;
+                        Text {
+                            text: Lang.dlg_continue;
+                            color: #16181d;
+                            font-size: 12px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        cont_warn_ta := TouchArea {
+                            clicked => {
+                                root.show_separation_warning_dialog = false;
+                                root.separation_warning_continue();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

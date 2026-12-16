@@ -1,0 +1,123 @@
+/*
+ * Nusa Media Mux — Desktop Media Transcoder, YouTube Downloader, EXIF Inspector,
+ * and Karaoke Vocal/Instrument Stem Separator.
+ * by PT. Meranti Corporation
+ * https://github.com/MerantiCorp/Nusa-Media-Nux-Desktop/
+ * 
+ * PolyForm Noncommercial License 1.0.0
+ * https://polyformproject.org/licenses/noncommercial/1.0.0
+ */
+
+import { Button, HorizontalBox, VerticalBox } from "std-widgets.slint";
+import { AppInfo } from "config.slint";
+import { Lang } from "lang.slint";
+
+export component AboutWindow inherits Window {
+    title: Lang.about_title_prefix + AppInfo.app_name;
+    icon: root.app_icon;
+    width: 520px;
+    height: 350px;
+    background: #181a1f;
+
+    in property <string> app_name: AppInfo.app_name;
+    in property <string> app_version: AppInfo.app_version;
+    in property <string> build_date: AppInfo.build_date;
+    in property <string> developer: AppInfo.developer;
+    in property <string> license_name: AppInfo.license_name;
+    in property <image> app_icon: AppInfo.app_icon;
+
+    callback close_window();
+
+    VerticalBox {
+        padding: 20px;
+        spacing: 14px;
+
+        Rectangle {
+            background: #21252b;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: #30363d;
+
+            HorizontalBox {
+                padding: 16px;
+                spacing: 14px;
+                alignment: start;
+
+                Image {
+                    source: root.app_icon;
+                    width: 64px;
+                    height: 64px;
+                    image-fit: contain;
+                    vertical-alignment: center;
+                }
+
+                VerticalBox {
+                    padding: 0px;
+                    spacing: 6px;
+                    horizontal-stretch: 1;
+                    alignment: center;
+
+                    Text {
+                        text: root.app_name;
+                        font-size: 20px;
+                        font-weight: 700;
+                        color: #58a6ff;
+                    }
+                    Text {
+                        text: Lang.about_description;
+                        color: #c9d1d9;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            background: #21252b;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: #30363d;
+
+            VerticalBox {
+                padding: 14px;
+                spacing: 8px;
+
+                HorizontalBox {
+                    padding: 0px;
+                    Text { text: Lang.about_version; width: 110px; color: #8b949e; font-size: 12px; }
+                    Text { text: root.app_version; color: #ffffff; font-size: 12px; font-weight: 600; }
+                }
+                HorizontalBox {
+                    padding: 0px;
+                    Text { text: Lang.about_build_date; width: 110px; color: #8b949e; font-size: 12px; }
+                    Text { text: root.build_date; color: #ffffff; font-size: 12px; }
+                }
+                HorizontalBox {
+                    padding: 0px;
+                    Text { text: Lang.about_developer; width: 110px; color: #8b949e; font-size: 12px; }
+                    Text { text: root.developer; color: #ffffff; font-size: 12px; }
+                }
+                HorizontalBox {
+                    padding: 0px;
+                    Text { text: Lang.about_license; width: 110px; color: #8b949e; font-size: 12px; }
+                    Text { text: root.license_name; color: #3fb950; font-size: 12px; font-weight: 600; }
+                }
+                HorizontalBox {
+                    padding: 0px;
+                    Text { text: Lang.about_powered_by; width: 110px; color: #8b949e; font-size: 12px; }
+                    Text { text: "Rust, Slint, FFmpeg, YT-DLP, UVR5 / MDX-Net"; color: #c9d1d9; font-size: 12px; }
+                }
+            }
+        }
+
+        HorizontalBox {
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: Lang.dlg_close;
+                primary: true;
+                clicked => { root.close_window(); }
+            }
+        }
+    }
+}

@@ -1,0 +1,36 @@
+[package]
+name = "nusa-media-mux"
+version = "0.1.2-b"
+edition = "2024"
+build = "build.rs"
+
+[[bin]]
+name = "NusaMediaMux"
+path = "src/main.rs"
+
+[dependencies]
+slint = { version = "1.8", features = ["renderer-software"] }
+serde_json = "1.0"
+chrono = "0.4"
+
+[build-dependencies]
+slint-build = "1.8"
+
+# Native Binary Optimization Configuration (Minimal Size & Maximum Performance)
+# Konfigurasi Optimasi Native Binary (Ukuran Minimal & Performa Maksimal)
+[profile.release]
+opt-level = "z"       # Optimize binary size (use "3" for maximum speed) —  Optimasi ukuran biner (gunakan "3" jika mengutamakan speed murni)
+lto = true            # Link-Time Optimization (remove dead code across libraries) — Link-Time Optimization (buang dead code antar library)
+codegen-units = 1     # Reduce binary fragmentation for tighter compression — Mengurangi fragmentasi biner untuk kompresi lebih ketat
+panic = "abort"       # Remove unwinding overhead — Hilangkan unwinding overhead
+strip = true          # Remove all debug symbols from the final binary — Buang semua debug symbols dari biner akhir
+
+
+[target.x86_64-pc-windows-gnu]
+# Replace the MinGW linker path below with the path on your device.
+# Ganti lokasi linker MinGW di bawah ini dengan path yang sesuai pada perangkat Anda.
+linker = "D:\\ProgramData\\Applications\\w64devkit\\bin\\x86_64-w64-mingw32-gcc.exe"
+ar = "D:\\ProgramData\\Applications\\w64devkit\\bin\\ar.exe"
+rustflags = [
+    "-C", "link-arg=-Wl,--allow-multiple-definition"
+]
