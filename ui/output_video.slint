@@ -1,0 +1,429 @@
+/*
+ * Nusa Media Mux — Desktop Media Transcoder, YouTube Downloader, EXIF Inspector,
+ * and Karaoke Vocal/Instrument Stem Separator.
+ * by PT. Meranti Corporation
+ * https://github.com/MerantiCorp/Nusa-Media-Nux-Desktop/
+ * 
+ * PolyForm Noncommercial License 1.0.0
+ * https://polyformproject.org/licenses/noncommercial/1.0.0
+ */
+
+import {
+    Button,
+    ComboBox,
+    HorizontalBox,
+    LineEdit,
+    ScrollView,
+    VerticalBox,
+} from "std-widgets.slint";
+import { AudioWavePanel, DarkCheckBox, OutputEncodingConfig } from "output.slint";
+import { Lang } from "lang.slint";
+
+export component OutputVideoWindow inherits Window {
+    title: root.is_editing_queue_item ? Lang.out_video_window_edit_title : Lang.out_video_window_title;
+    min-width: 820px;
+    min-height: 620px;
+    background: #1e2127;
+
+    in-out property <OutputEncodingConfig> config: {
+        source_path: "",
+        destination_path: "",
+        media_kind: "Video",
+        output_format: "mp4",
+        video_encoder: "H.264 (x264)",
+        hw_accel: "None (Software only)",
+        color_space: "Auto (Follow Source)",
+        audio_encoder: "AAC / HE-AAC",
+        audio_passthrough: "None",
+        video_bitrate_auto: true,
+        video_bitrate_kbps: "5000",
+        resolution: "Auto (Follow Source)",
+        aspect_ratio: "Auto",
+        custom_width: "",
+        custom_height: "",
+        fps: "Auto (Follow Source)",
+        audio_bitrate_auto: true,
+        audio_bitrate_kbps: "192",
+        sampling_rate: "Auto (Follow Source)",
+        stem_vocal_instrument: false,
+        karaoke_lr_channel: false,
+        dpi: "",
+        bit_depth: "",
+        hdr: "No",
+        photo_quality_mode: "Auto (Follow Source)",
+        photo_quality: 80,
+        photo_lossless: false,
+    };
+
+    in property <bool> is_editing_queue_item: false;
+    in-out property <bool> hw_accel_supported: true;
+    in-out property <bool> color_space_supported: true;
+    in-out property <bool> dvd_widescreen_supported: false;
+    in-out property <[string]> available_video_encoders: ["Passthrough / Copy", "H.264 (x264)", "H.265 (HEVC)", "AV1", "MPEG-4", "MPEG-2", "MPEG-1"];
+    in-out property <[string]> available_audio_encoders: ["AAC / HE-AAC", "MP3", "AC3", "E-AC3", "Opus", "FLAC", "ALAC"];
+    in property <bool> vocal_remover_enabled: false;
+
+    callback browse_destination();
+    callback media_kind_changed(string);
+    callback format_changed(string);
+    callback video_encoder_changed(string);
+    callback resolution_changed(string);
+    callback aspect_ratio_changed(string);
+    callback karaoke_changed();
+    in-out property <[float]> left_wave: [];
+    in-out property <[float]> right_wave: [];
+    in-out property <string> wave_status: Lang.out_wave_default_status;
+    in-out property <string> wave_target_path: "";
+
+    callback analyze_wave_clicked();
+    callback browse_wave_file_clicked();
+    callback confirm_add_to_queue();
+    callback cancel_output_panel();
+
+    property <bool> is_mpeg: root.config.output_format == "mpg" || root.config.output_format == "vob";
+    property <bool> is_video_copy: root.config.video_encoder == "Passthrough / Copy";
+    property <bool> is_mpeg_std: root.is_mpeg && !root.is_video_copy;
+
+    VerticalBox {
+        padding: 16px;
+        spacing: 12px;
+
+        Text {
+            text: root.is_editing_queue_item ? Lang.out_video_edit_heading : Lang.out_video_heading;
+            font-size: 16px;
+            font-weight: 700;
+            color: #e6edf3;
+        }
+
+        // Source, Media Category (Audio/Video only), Export File Format
+        Rectangle {
+            background: #262a33;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: #343b48;
+            VerticalBox {
+                padding: 12px;
+                spacing: 8px;
+
+                HorizontalBox {
+                    spacing: 8px;
+                    Text {
+                        text: Lang.out_source_file;
+                        width: 130px;
+                        color: #c9d1d9;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.config.source_path;
+                        color: #e6edf3;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                }
+
+                HorizontalBox {
+                    spacing: 8px;
+                    Text {
+                        text: Lang.out_dest_file;
+                        width: 130px;
+                        color: #c9d1d9;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.config.destination_path;
+                        color: #58a6ff;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    Button {
+                        text: Lang.settings_browse;
+                        clicked => { root.browse_destination(); }
+                    }
+                }
+
+                HorizontalBox {
+                    spacing: 12px;
+                    Text {
+                        text: Lang.out_media_category;
+                        width: 130px;
+                        color: #c9d1d9;
+                        vertical-alignment: center;
+                    }
+                    ComboBox {
+                        model: ["Video", "Audio"];
+                        current-value: root.config.media_kind;
+                        width: 160px;
+                        selected(val) => {
+                            root.config.media_kind = val;
+                            root.media_kind_changed(val);
+                        }
+                    }
+                    Text {
+                        text: Lang.out_export_format;
+                        color: #c9d1d9;
+                        vertical-alignment: center;
+                    }
+                    ComboBox {
+                        model: root.config.media_kind == "Audio" ?
+                            ["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "ac3", "amr"] :
+                            ["mp4", "mov", "mpg", "3gp", "avi", "wmv", "mkv", "webm", "flv", "ts", "mts", "rmvb", "m4v", "ogv", "vob"];
+                        current-value: root.config.output_format;
+                        width: 160px;
+                        selected(val) => {
+                            root.config.output_format = val;
+                            root.format_changed(val);
+                        }
+                    }
+                }
+            }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalBox {
+                alignment: start;
+                spacing: 12px;
+                padding-right: 8px;
+
+                // Video Encoding Section (shown when Media Category == "Video")
+                if root.config.media_kind == "Video" : Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 10px;
+                        Text {
+                            text: Lang.out_video_encoding;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #58a6ff;
+                        }
+
+                        HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.tab_video_encoder; width: 150px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: root.available_video_encoders;
+                                current-value: root.config.video_encoder;
+                                horizontal-stretch: 1;
+                                selected(val) => {
+                                    root.config.video_encoder = val;
+                                    root.video_encoder_changed(val);
+                                }
+                            }
+                            Text { text: Lang.out_hw_accel; width: 130px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: ["None (Software only)", "Intel Quick Sync (QSV)", "NVIDIA NVENC", "AMD AMF / VCE", "Apple VideoToolbox"];
+                                current-value: root.config.hw_accel;
+                                enabled: root.hw_accel_supported;
+                                horizontal-stretch: 1;
+                                selected(val) => { root.config.hw_accel = val; }
+                            }
+                        }
+
+                        HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.tab_color_space; width: 150px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: ["Auto (Follow Source)", "Rec. 709", "Rec. 2020", "Rec. 2100 HLG", "Rec. 2100 PQ"];
+                                current-value: root.config.color_space;
+                                enabled: root.color_space_supported;
+                                horizontal-stretch: 1;
+                                selected(val) => { root.config.color_space = val; }
+                            }
+                            Text { text: Lang.tab_aspect_ratio; width: 130px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: root.dvd_widescreen_supported ?
+                                    ["Auto", "Widescreen (HD DVD / 16:9)", "4:3"] :
+                                    ["Auto", "Widescreen (16:9)", "16:10", "4:3"];
+                                current-value: root.config.aspect_ratio;
+                                enabled: root.dvd_widescreen_supported || (!root.is_mpeg_std && !root.is_video_copy && root.config.resolution != "Custom");
+                                horizontal-stretch: 1;
+                                selected(val) => {
+                                    root.config.aspect_ratio = val;
+                                    root.aspect_ratio_changed(val);
+                                }
+                            }
+                        }
+
+                        HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.tab_resolution; width: 150px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: root.is_mpeg_std ?
+                                    ["720x480 (NTSC DVD)", "720x576 (PAL DVD)", "480x480 (NTSC SVCD)", "480x576 (PAL SVCD)", "352x240 (NTSC VCD)", "352x288 (PAL VCD)"] :
+                                    (root.config.aspect_ratio == "4:3" ?
+                                        ["Auto (Follow Source)", "4K (2880x2160)", "2K (1920x1440)", "1080p (1440x1080)", "720p (960x720)", "480p (640x480)", "360p (480x360)", "240p (320x240)", "Custom"] :
+                                    (root.config.aspect_ratio == "16:10" ?
+                                        ["Auto (Follow Source)", "4K (3840x2400)", "2K (2560x1600)", "1080p (1920x1200)", "720p (1280x800)", "480p (768x480)", "360p (576x360)", "240p (384x240)", "Custom"] :
+                                        ["Auto (Follow Source)", "4K (3840x2160)", "4K DCI (4096x2160)", "2K (2560x1440)", "1080p (1920x1080)", "720p (1280x720)", "480p (854x480)", "360p (640x360)", "240p (426x240)", "Custom"]));
+                                current-value: root.config.resolution;
+                                enabled: !root.is_mpeg_std && !root.is_video_copy;
+                                horizontal-stretch: 1;
+                                selected(val) => {
+                                    root.config.resolution = val;
+                                    root.resolution_changed(val);
+                                }
+                            }
+                        }
+
+                        if !root.is_mpeg_std && !root.is_video_copy && root.config.resolution == "Custom" : HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.out_custom_size; width: 150px; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.config.custom_width;
+                                placeholder-text: Lang.out_width_px;
+                                width: 140px;
+                            }
+                            Text { text: "x"; color: #c9d1d9; vertical-alignment: center; }
+                            LineEdit {
+                                text <=> root.config.custom_height;
+                                placeholder-text: Lang.out_height_px;
+                                width: 140px;
+                            }
+                        }
+
+                        HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.out_fps_framerate; width: 150px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: ["Auto (Follow Source)", "23.976", "24", "25", "29.97", "30", "50", "59.94", "60", "120"];
+                                current-value: root.config.fps;
+                                enabled: !root.is_video_copy;
+                                horizontal-stretch: 1;
+                                selected(val) => { root.config.fps = val; }
+                            }
+                            Text { text: Lang.out_video_bitrate_kbps; width: 130px; color: #c9d1d9; vertical-alignment: center; }
+                            DarkCheckBox {
+                                label: Lang.out_auto;
+                                checked <=> root.config.video_bitrate_auto;
+                            }
+                            LineEdit {
+                                text <=> root.config.video_bitrate_kbps;
+                                enabled: !root.config.video_bitrate_auto && !root.is_video_copy;
+                                placeholder-text: "e.g. 5000";
+                                width: 100px;
+                            }
+                        }
+                    }
+                }
+
+                // Audio Encoding & Passthrough
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 10px;
+                        Text {
+                            text: Lang.out_audio_encoding;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #58a6ff;
+                        }
+
+                        HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.tab_audio_encoder; width: 150px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: root.available_audio_encoders;
+                                current-value: root.config.audio_encoder;
+                                horizontal-stretch: 1;
+                                selected(val) => { root.config.audio_encoder = val; }
+                            }
+                        }
+
+                        HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.tab_sampling_rate; width: 150px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: ["Auto (Follow Source)", "44100 Hz (44.1 kHz)", "48000 Hz (48 kHz)", "88200 Hz", "96000 Hz", "192000 Hz"];
+                                current-value: root.config.sampling_rate;
+                                horizontal-stretch: 1;
+                                selected(val) => { root.config.sampling_rate = val; }
+                            }
+                            Text { text: Lang.out_audio_bitrate_kbps; width: 130px; color: #c9d1d9; vertical-alignment: center; }
+                            DarkCheckBox {
+                                label: Lang.out_auto;
+                                checked <=> root.config.audio_bitrate_auto;
+                            }
+                            LineEdit {
+                                text <=> root.config.audio_bitrate_kbps;
+                                enabled: !root.config.audio_bitrate_auto;
+                                placeholder-text: "e.g. 192";
+                                width: 100px;
+                            }
+                        }
+                    }
+                }
+
+                // Karaoke & Vocal Separation
+                if root.vocal_remover_enabled : Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        alignment: start;
+                        padding: 12px;
+                        spacing: 8px;
+                        Text {
+                            text: Lang.out_karaoke_section;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #d2a8ff;
+                        }
+                        DarkCheckBox {
+                            label: Lang.out_stem_vocal_inst;
+                            checked <=> root.config.stem_vocal_instrument;
+                            toggled => {
+                                if (!root.config.stem_vocal_instrument) {
+                                    root.config.karaoke_lr_channel = false;
+                                }
+                                root.karaoke_changed();
+                            }
+                        }
+                        if root.config.stem_vocal_instrument : HorizontalBox {
+                            padding-left: 24px;
+                            DarkCheckBox {
+                                label: Lang.out_karaoke_lr_label;
+                                checked <=> root.config.karaoke_lr_channel;
+                                toggled => { root.karaoke_changed(); }
+                            }
+                        }
+                    }
+                }
+
+                // L/R Channel Audio Wave Inspector
+                AudioWavePanel {
+                    left_wave <=> root.left_wave;
+                    right_wave <=> root.right_wave;
+                    wave_status <=> root.wave_status;
+                    wave_target_path <=> root.wave_target_path;
+                    analyze_wave_clicked => { root.analyze_wave_clicked(); }
+                    browse_wave_file_clicked => { root.browse_wave_file_clicked(); }
+                }
+            }
+        }
+
+        HorizontalBox {
+            spacing: 10px;
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: Lang.settings_cancel;
+                clicked => { root.cancel_output_panel(); }
+            }
+            Button {
+                text: root.is_editing_queue_item ? Lang.out_save_queue_item : Lang.out_add_to_queue;
+                primary: true;
+                clicked => { root.confirm_add_to_queue(); }
+            }
+        }
+    }
+}

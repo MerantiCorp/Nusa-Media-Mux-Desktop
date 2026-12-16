@@ -1,0 +1,340 @@
+/*
+ * Nusa Media Mux — Desktop Media Transcoder, YouTube Downloader, EXIF Inspector,
+ * and Karaoke Vocal/Instrument Stem Separator.
+ * by PT. Meranti Corporation
+ * https://github.com/MerantiCorp/Nusa-Media-Nux-Desktop/
+ * 
+ * PolyForm Noncommercial License 1.0.0
+ * https://polyformproject.org/licenses/noncommercial/1.0.0
+ */
+
+import {
+    Button,
+    ComboBox,
+    HorizontalBox,
+    ScrollView,
+    VerticalBox,
+} from "std-widgets.slint";
+import { OutputEncodingConfig } from "output.slint";
+import { Lang } from "lang.slint";
+
+export struct YouTubeMetadata {
+    url: string,
+    title: string,
+    channel: string,
+    duration: string,
+    thumbnail_url: string,
+    thumbnail_image: image,
+}
+
+export component OutputYouTubeWindow inherits Window {
+    title: root.is_editing_queue_item ? Lang.out_yt_window_edit_title : Lang.out_yt_window_title;
+    min-width: 780px;
+    min-height: 600px;
+    background: #1e2127;
+
+    in-out property <YouTubeMetadata> yt_info: {
+        url: "",
+        title: "-",
+        channel: "-",
+        duration: "-",
+        thumbnail_url: "",
+    };
+
+    in-out property <OutputEncodingConfig> config: {
+        source_path: "",
+        destination_path: "",
+        media_kind: "Video",
+        output_format: "mp4",
+        video_encoder: "Passthrough / Copy",
+        hw_accel: "None (Software only)",
+        color_space: "Auto (Follow Source)",
+        audio_encoder: "AAC / HE-AAC",
+        audio_passthrough: "None",
+        video_bitrate_auto: true,
+        video_bitrate_kbps: "",
+        resolution: "Auto (Follow Source)",
+        aspect_ratio: "Auto",
+        custom_width: "",
+        custom_height: "",
+        fps: "Auto (Follow Source)",
+        audio_bitrate_auto: true,
+        audio_bitrate_kbps: "",
+        sampling_rate: "Auto (Follow Source)",
+        stem_vocal_instrument: false,
+        karaoke_lr_channel: false,
+        dpi: "",
+        bit_depth: "",
+        hdr: "No",
+        photo_quality_mode: "Auto (Follow Source)",
+        photo_quality: 80,
+        photo_lossless: false,
+    };
+
+    in-out property <string> selected_quality: "Best Quality";
+    in-out property <[string]> available_qualities: ["Best Quality"];
+    in property <bool> is_editing_queue_item: false;
+
+    callback browse_destination();
+    callback save_thumbnail();
+    callback media_kind_changed(string);
+    callback format_changed(string);
+    callback quality_changed(string);
+    callback confirm_add_to_queue();
+    callback cancel_output_panel();
+
+    VerticalBox {
+        padding: 16px;
+        spacing: 12px;
+
+        Text {
+            text: root.is_editing_queue_item ? Lang.out_yt_edit_heading : Lang.out_yt_heading;
+            font-size: 16px;
+            font-weight: 700;
+            color: #e6edf3;
+        }
+
+        // Source, Destination, Media Category, Export File Format, Quality
+        Rectangle {
+            background: #262a33;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: #343b48;
+            VerticalBox {
+                padding: 12px;
+                spacing: 8px;
+
+                HorizontalBox {
+                    spacing: 8px;
+                    Text { text: Lang.out_source_file; width: 130px; color: #c9d1d9; vertical-alignment: center; }
+                    Text {
+                        text: root.config.source_path;
+                        color: #58a6ff;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                }
+
+                HorizontalBox {
+                    spacing: 8px;
+                    Text { text: Lang.out_dest_file; width: 130px; color: #c9d1d9; vertical-alignment: center; }
+                    Text {
+                        text: root.config.destination_path;
+                        color: #58a6ff;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    Button {
+                        text: Lang.settings_browse;
+                        clicked => { root.browse_destination(); }
+                    }
+                }
+
+                HorizontalBox {
+                    spacing: 12px;
+                    Text { text: Lang.out_media_category; width: 130px; color: #c9d1d9; vertical-alignment: center; }
+                    ComboBox {
+                        model: ["Video", "Audio"];
+                        current-value: root.config.media_kind;
+                        width: 160px;
+                        selected(val) => {
+                            root.config.media_kind = val;
+                            root.media_kind_changed(val);
+                        }
+                    }
+                    Text { text: Lang.out_export_format; color: #c9d1d9; vertical-alignment: center; }
+                    ComboBox {
+                        model: ["mp4", "webm"];
+                        current-value: root.config.output_format;
+                        width: 140px;
+                        selected(val) => {
+                            root.config.output_format = val;
+                            root.format_changed(val);
+                        }
+                    }
+                }
+
+                HorizontalBox {
+                    spacing: 12px;
+                    Text { text: Lang.out_quality; width: 130px; color: #c9d1d9; vertical-alignment: center; }
+                    ComboBox {
+                        model: root.available_qualities;
+                        current-value: root.selected_quality;
+                        horizontal-stretch: 1;
+                        selected(val) => {
+                            root.selected_quality = val;
+                            root.quality_changed(val);
+                        }
+                    }
+                }
+            }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalBox {
+                alignment: start;
+                spacing: 12px;
+                padding-right: 8px;
+
+                // YouTube Info Card (above Video Encoding)
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 10px;
+                        Text {
+                            text: Lang.out_yt_video_info;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #58a6ff;
+                        }
+
+                        HorizontalBox {
+                            spacing: 14px;
+                            alignment: start;
+
+                            // Thumbnail + Save Thumbnail Button
+                            VerticalBox {
+                                padding: 0px;
+                                spacing: 6px;
+                                width: 200px;
+                                Rectangle {
+                                    width: 200px;
+                                    height: 112px;
+                                    background: #16181d;
+                                    border-radius: 4px;
+                                    border-width: 1px;
+                                    border-color: #30363d;
+                                    clip: true;
+
+                                    if root.yt_info.thumbnail_image.width > 0 : Image {
+                                        width: 100%;
+                                        height: 100%;
+                                        source: root.yt_info.thumbnail_image;
+                                        image-fit: contain;
+                                    }
+                                    if root.yt_info.thumbnail_image.width == 0 : Text {
+                                        text: Lang.out_thumbnail;
+                                        color: #8b949e;
+                                        font-size: 11px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Button {
+                                    text: Lang.out_save_thumbnail;
+                                    clicked => { root.save_thumbnail(); }
+                                }
+                            }
+
+                            // Title, Channel Name, Duration
+                            VerticalBox {
+                                padding: 0px;
+                                spacing: 8px;
+                                horizontal-stretch: 1;
+                                alignment: start;
+
+                                HorizontalBox {
+                                    padding: 0px;
+                                    spacing: 8px;
+                                    Text { text: Lang.out_yt_title; width: 100px; color: #8b949e; font-size: 12px; }
+                                    Text { text: root.yt_info.title; color: #ffffff; font-size: 12px; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; }
+                                }
+                                HorizontalBox {
+                                    padding: 0px;
+                                    spacing: 8px;
+                                    Text { text: Lang.out_yt_channel; width: 100px; color: #8b949e; font-size: 12px; }
+                                    Text { text: root.yt_info.channel; color: #ffffff; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
+                                }
+                                HorizontalBox {
+                                    padding: 0px;
+                                    spacing: 8px;
+                                    Text { text: Lang.out_yt_duration; width: 100px; color: #8b949e; font-size: 12px; }
+                                    Text { text: root.yt_info.duration; color: #ffffff; font-size: 12px; horizontal-stretch: 1; }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Video Encoding (only Video Encoder, default Passthrough / Copy)
+                if root.config.media_kind == "Video" : Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 10px;
+                        Text {
+                            text: Lang.out_video_encoding;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #58a6ff;
+                        }
+                        HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.tab_video_encoder; width: 150px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: ["Passthrough / Copy", "H.264 (x264)", "H.265 (HEVC)", "AV1", "VP9"];
+                                current-value: root.config.video_encoder;
+                                horizontal-stretch: 1;
+                                selected(val) => { root.config.video_encoder = val; }
+                            }
+                        }
+                    }
+                }
+
+                // Audio Encoding (only Audio Encoder, default Passthrough / Copy)
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 10px;
+                        Text {
+                            text: Lang.out_audio_encoding;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #58a6ff;
+                        }
+                        HorizontalBox {
+                            spacing: 12px;
+                            Text { text: Lang.tab_audio_encoder; width: 150px; color: #c9d1d9; vertical-alignment: center; }
+                            ComboBox {
+                                model: root.config.media_kind == "Video" ?
+                                    ["AAC / HE-AAC", "Passthrough / Copy", "MP3", "Opus", "M4A"] :
+                                    ["AAC / HE-AAC", "MP3", "Opus", "M4A"];
+                                current-value: root.config.audio_encoder;
+                                horizontal-stretch: 1;
+                                selected(val) => { root.config.audio_encoder = val; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalBox {
+            spacing: 10px;
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: Lang.settings_cancel;
+                clicked => { root.cancel_output_panel(); }
+            }
+            Button {
+                text: root.is_editing_queue_item ? Lang.out_save_queue_item : Lang.out_add_to_queue;
+                primary: true;
+                clicked => { root.confirm_add_to_queue(); }
+            }
+        }
+    }
+}

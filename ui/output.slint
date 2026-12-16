@@ -1,0 +1,214 @@
+/*
+ * Nusa Media Mux — Desktop Media Transcoder, YouTube Downloader, EXIF Inspector,
+ * and Karaoke Vocal/Instrument Stem Separator.
+ * by PT. Meranti Corporation
+ * https://github.com/MerantiCorp/Nusa-Media-Nux-Desktop/
+ * 
+ * PolyForm Noncommercial License 1.0.0
+ * https://polyformproject.org/licenses/noncommercial/1.0.0
+ */
+
+import { Button, HorizontalBox, VerticalBox } from "std-widgets.slint";
+import { Lang } from "lang.slint";
+
+export struct OutputEncodingConfig {
+    source_path: string,
+    destination_path: string,
+    media_kind: string,          // "Photo", "Audio", "Video"
+    output_format: string,
+    video_encoder: string,
+    hw_accel: string,
+    color_space: string,
+    audio_encoder: string,
+    audio_passthrough: string,
+    video_bitrate_auto: bool,
+    video_bitrate_kbps: string,
+    resolution: string,
+    aspect_ratio: string,        // "Auto", "Widescreen (16:9)", "4:3"
+    custom_width: string,
+    custom_height: string,
+    fps: string,
+    audio_bitrate_auto: bool,
+    audio_bitrate_kbps: string,
+    sampling_rate: string,
+    stem_vocal_instrument: bool,
+    karaoke_lr_channel: bool,
+    // Photo-specific fields
+    dpi: string,
+    bit_depth: string,
+    hdr: string,                 // "No", "Yes"
+    photo_quality_mode: string,  // "Auto (Follow Source)", "Custom"
+    photo_quality: int,          // 0-100 for webp, 1-5 for non-webp
+    photo_lossless: bool,
+}
+
+export component DarkCheckBox inherits HorizontalBox {
+    in property <string> label;
+    in-out property <bool> checked;
+    callback toggled();
+
+    padding: 0px;
+    spacing: 8px;
+
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        border-radius: 3px;
+        border-width: 1.5px;
+        border-color: root.checked ? #388bfd : #ffffff;
+        background: root.checked ? #388bfd : transparent;
+
+        if root.checked : Path {
+            width: 12px;
+            height: 10px;
+            x: 3px;
+            y: 4px;
+            stroke: #ffffff;
+            stroke-width: 2px;
+            MoveTo { x: 0; y: 5; }
+            LineTo { x: 4; y: 9; }
+            LineTo { x: 11; y: 1; }
+        }
+
+        TouchArea {
+            clicked => {
+                root.checked = !root.checked;
+                root.toggled();
+            }
+        }
+    }
+
+    TouchArea {
+        horizontal-stretch: 1;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled();
+        }
+        Text {
+            text: root.label;
+            color: #ffffff;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            width: 100%;
+        }
+    }
+}
+
+export component AudioWavePanel inherits Rectangle {
+    in-out property <[float]> left_wave: [];
+    in-out property <[float]> right_wave: [];
+    in-out property <string> wave_status: Lang.out_wave_default_status;
+    in-out property <string> wave_target_path: "";
+
+    callback analyze_wave_clicked();
+    callback browse_wave_file_clicked();
+
+    background: #262a33;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: #343b48;
+
+    VerticalBox {
+        padding: 12px;
+        spacing: 8px;
+
+        HorizontalBox {
+            padding: 0px;
+            spacing: 8px;
+            Text {
+                text: Lang.out_wave_title;
+                font-size: 13px;
+                font-weight: 700;
+                color: #79c0ff;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: Lang.out_wave_browse;
+                clicked => { root.browse_wave_file_clicked(); }
+            }
+            Button {
+                text: Lang.out_wave_analyze;
+                primary: true;
+                clicked => { root.analyze_wave_clicked(); }
+            }
+        }
+
+        if root.wave_target_path != "" : Text {
+            text: "File: " + root.wave_target_path;
+            color: #8b949e;
+            font-size: 11px;
+            overflow: elide;
+        }
+
+        Text {
+            text: root.wave_status;
+            color: #c9d1d9;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+
+        if root.left_wave.length > 0 : VerticalBox {
+            padding: 0px;
+            spacing: 6px;
+
+            Text {
+                text: Lang.out_wave_left;
+                color: #58a6ff;
+                font-size: 11px;
+                font-weight: 600;
+            }
+            Rectangle {
+                height: 36px;
+                background: #16181d;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: #30363d;
+
+                HorizontalLayout {
+                    padding: 4px;
+                    spacing: 2px;
+                    for amp in root.left_wave : Rectangle {
+                        horizontal-stretch: 1;
+                        Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: parent.width;
+                            height: max(2px, parent.height * clamp(amp, 0.0, 1.0));
+                            background: #58a6ff;
+                            border-radius: 1px;
+                        }
+                    }
+                }
+            }
+
+            Text {
+                text: Lang.out_wave_right;
+                color: #3fb950;
+                font-size: 11px;
+                font-weight: 600;
+            }
+            Rectangle {
+                height: 36px;
+                background: #16181d;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: #30363d;
+
+                HorizontalLayout {
+                    padding: 4px;
+                    spacing: 2px;
+                    for amp in root.right_wave : Rectangle {
+                        horizontal-stretch: 1;
+                        Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: parent.width;
+                            height: max(2px, parent.height * clamp(amp, 0.0, 1.0));
+                            background: #3fb950;
+                            border-radius: 1px;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

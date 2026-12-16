@@ -1,0 +1,373 @@
+/*
+ * Nusa Media Mux — Desktop Media Transcoder, YouTube Downloader, EXIF Inspector,
+ * and Karaoke Vocal/Instrument Stem Separator.
+ * by PT. Meranti Corporation
+ * https://github.com/MerantiCorp/Nusa-Media-Nux-Desktop/
+ * 
+ * PolyForm Noncommercial License 1.0.0
+ * https://polyformproject.org/licenses/noncommercial/1.0.0
+ */
+
+import { Button, HorizontalBox, ScrollView, VerticalBox } from "std-widgets.slint";
+import { Lang } from "lang.slint";
+
+export struct ExifMetadataInfo {
+    file_name: string,
+    file_path: string,
+    file_size: string,
+    container_format: string,
+    hdr_info: string,
+    recorded_date: string,
+    encoded_date: string,
+    mastered_date: string,
+    recorded_location: string,
+    writing_app: string,
+    writing_hardware: string,
+    camera_make: string,
+    camera_model: string,
+    lens: string,
+    iso_speed: string,
+    aperture: string,
+    shutter_speed: string,
+    exposure_mode: string,
+    exposure_bias: string,
+    focal_length: string,
+    focal_length_35mm: string,
+    flash: string,
+    white_balance: string,
+    date_taken: string,
+    software_app: string,
+    artist_copyright: string,
+    has_gps: bool,
+    gps_coordinates: string,
+    gps_altitude: string,
+    google_maps_url: string,
+    ai_detected: bool,
+    ai_status: string,
+    ai_app_name: string,
+    ai_evidence: string,
+    c2pa_present: bool,
+    c2pa_status: string,
+    provenance_chain: string,
+    streams_report: string,
+    raw_summary: string,
+}
+
+component ExifRow inherits HorizontalBox {
+    in property <string> label;
+    in property <string> value;
+    in property <color> value_color: #ffffff;
+    padding: 0px;
+    spacing: 8px;
+
+    Text {
+        text: root.label;
+        width: 175px;
+        color: #8b949e;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+    Text {
+        text: root.value;
+        color: root.value_color;
+        font-size: 12px;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+        vertical-alignment: center;
+    }
+}
+
+export component ExifWindow inherits Window {
+    title: Lang.exif_window_title;
+    default-font-family: "Microsoft YaHei UI";
+    min-width: 760px;
+    min-height: 640px;
+    background: #181a1f;
+
+    in-out property <ExifMetadataInfo> info: {
+        file_name: "-",
+        file_path: "-",
+        file_size: "-",
+        container_format: "-",
+        hdr_info: "-",
+        recorded_date: "-",
+        encoded_date: "-",
+        mastered_date: "-",
+        recorded_location: "-",
+        writing_app: "-",
+        writing_hardware: "-",
+        camera_make: "-",
+        camera_model: "-",
+        lens: "-",
+        iso_speed: "-",
+        aperture: "-",
+        shutter_speed: "-",
+        exposure_mode: "-",
+        exposure_bias: "-",
+        focal_length: "-",
+        focal_length_35mm: "-",
+        flash: "-",
+        white_balance: "-",
+        date_taken: "-",
+        software_app: "-",
+        artist_copyright: "-",
+        has_gps: false,
+        gps_coordinates: "-",
+        gps_altitude: "-",
+        google_maps_url: "",
+        ai_detected: false,
+        ai_status: "-",
+        ai_app_name: "-",
+        ai_evidence: "-",
+        c2pa_present: false,
+        c2pa_status: "-",
+        provenance_chain: "-",
+        streams_report: "-",
+        raw_summary: "",
+    };
+
+    callback open_google_maps(string);
+    callback close_window();
+
+    VerticalBox {
+        padding: 16px;
+        spacing: 12px;
+
+        Text {
+            text: Lang.exif_heading + " — " + root.info.file_name;
+            font-size: 16px;
+            font-weight: 700;
+            color: #e6edf3;
+            overflow: elide;
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalBox {
+                alignment: start;
+                spacing: 12px;
+                padding-right: 8px;
+
+                // AI Content Detection Card
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: root.info.ai_detected ? #d29922 : #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 6px;
+                        Text {
+                            text: Lang.exif_ai_section;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: root.info.ai_detected ? #eab308 : #3fb950;
+                        }
+                        ExifRow {
+                            label: Lang.exif_ai_status;
+                            value: root.info.ai_status;
+                            value_color: root.info.ai_detected ? #eab308 : #3fb950;
+                        }
+                        ExifRow { label: Lang.exif_ai_app; value: root.info.ai_app_name; }
+                        ExifRow { label: Lang.exif_ai_evidence; value: root.info.ai_evidence; value_color: #c9d1d9; }
+                    }
+                }
+
+                // Provenance & Edit History (C2PA / XMP) Card
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: root.info.c2pa_present ? #58a6ff : #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 6px;
+                        Text {
+                            text: Lang.exif_c2pa_section;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #d2a8ff;
+                        }
+                        ExifRow {
+                            label: Lang.exif_c2pa_status;
+                            value: root.info.c2pa_status;
+                            value_color: root.info.c2pa_present ? #58a6ff : #c9d1d9;
+                        }
+                        if root.info.provenance_chain != "-" : Rectangle {
+                            background: #16181d;
+                            border-radius: 4px;
+                            border-width: 1px;
+                            border-color: #30363d;
+                            VerticalBox {
+                                padding: 8px;
+                                TextInput {
+                                    text: root.info.provenance_chain;
+                                    read-only: true;
+                                    single-line: false;
+                                    wrap: word-wrap;
+                                    color: #e6edf3;
+                                    font-size: 11px;
+                                    selection-background-color: #264f78;
+                                    selection-foreground-color: #ffffff;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // General & Container Info Card (MediaInfo Summary)
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 6px;
+                        Text {
+                            text: Lang.exif_general_section;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #58a6ff;
+                        }
+                        ExifRow { label: Lang.exif_file_path; value: root.info.file_path; value_color: #c9d1d9; }
+                        ExifRow { label: Lang.exif_format; value: root.info.container_format; }
+                        ExifRow { label: Lang.exif_file_size; value: root.info.file_size; }
+                        ExifRow {
+                            label: Lang.exif_hdr_format;
+                            value: root.info.hdr_info;
+                            value_color: root.info.hdr_info == "No (SDR)" ? #c9d1d9 : #3fb950;
+                        }
+                        ExifRow { label: Lang.exif_recorded_date; value: root.info.recorded_date; }
+                        ExifRow { label: Lang.exif_encoded_date; value: root.info.encoded_date; }
+                        ExifRow { label: Lang.exif_mastered_date; value: root.info.mastered_date; }
+                        ExifRow { label: Lang.exif_recorded_location; value: root.info.recorded_location; }
+                        ExifRow { label: Lang.exif_writing_app; value: root.info.writing_app; value_color: #79c0ff; }
+                        ExifRow { label: Lang.exif_writing_hw; value: root.info.writing_hardware; }
+                    }
+                }
+
+                // Camera & Exposure Card
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 6px;
+                        Text {
+                            text: Lang.exif_camera_section;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #58a6ff;
+                        }
+                        ExifRow { label: Lang.exif_camera_make; value: root.info.camera_make; }
+                        ExifRow { label: Lang.exif_camera_model; value: root.info.camera_model; }
+                        ExifRow { label: Lang.exif_lens; value: root.info.lens; }
+                        ExifRow { label: Lang.exif_shutter; value: root.info.shutter_speed; }
+                        ExifRow { label: Lang.exif_aperture; value: root.info.aperture; }
+                        ExifRow { label: Lang.exif_exposure_mode; value: root.info.exposure_mode; }
+                        ExifRow { label: Lang.exif_iso; value: root.info.iso_speed; }
+                        ExifRow { label: Lang.exif_exposure_bias; value: root.info.exposure_bias; }
+                        ExifRow { label: Lang.exif_flash; value: root.info.flash; }
+                        ExifRow { label: Lang.exif_focal_length; value: root.info.focal_length; }
+                        ExifRow { label: Lang.exif_focal_35mm; value: root.info.focal_length_35mm; }
+                        ExifRow { label: Lang.exif_white_balance; value: root.info.white_balance; }
+                        ExifRow { label: Lang.exif_software_app; value: root.info.software_app; value_color: #79c0ff; }
+                        ExifRow { label: Lang.exif_artist; value: root.info.artist_copyright; }
+                    }
+                }
+
+                // Embedded Media Streams Card (Primary / Thumbnail / GainMap / Video / Audio)
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 6px;
+                        Text {
+                            text: Lang.exif_streams_section;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #79c0ff;
+                        }
+                        Rectangle {
+                            background: #16181d;
+                            border-radius: 4px;
+                            border-width: 1px;
+                            border-color: #30363d;
+                            VerticalBox {
+                                padding: 10px;
+                                TextInput {
+                                    text: root.info.streams_report;
+                                    read-only: true;
+                                    single-line: false;
+                                    wrap: word-wrap;
+                                    color: #e6edf3;
+                                    font-size: 11px;
+                                    selection-background-color: #264f78;
+                                    selection-foreground-color: #ffffff;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // GPS Card
+                Rectangle {
+                    background: #262a33;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: #343b48;
+                    VerticalBox {
+                        padding: 12px;
+                        spacing: 6px;
+                        Text {
+                            text: Lang.exif_gps_section;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #58a6ff;
+                        }
+                        ExifRow { label: Lang.exif_gps_coords; value: root.info.gps_coordinates; }
+                        ExifRow { label: Lang.exif_gps_altitude; value: root.info.gps_altitude; }
+                        if root.info.has_gps : HorizontalBox {
+                            padding: 0px;
+                            spacing: 8px;
+                            Text {
+                                text: Lang.exif_gps_map;
+                                width: 175px;
+                                color: #8b949e;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                horizontal-stretch: 1;
+                                mouse-cursor: pointer;
+                                clicked => { root.open_google_maps(root.info.google_maps_url); }
+                                Text {
+                                    text: root.info.google_maps_url;
+                                    color: #58a6ff;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                    width: 100%;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalBox {
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: Lang.dlg_close;
+                primary: true;
+                clicked => { root.close_window(); }
+            }
+        }
+    }
+}
