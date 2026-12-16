@@ -67,6 +67,7 @@ use windows::{
 
 slint::include_modules!();
 
+<<<<<<< HEAD
 /// Writes a fatal error or panic report to `<config_dir>/crash.log`, prints it to
 /// the attached console / redirected stderr, and shows a native error dialog on Windows.
 fn report_fatal_error(title: &str, details: &str) {
@@ -135,20 +136,27 @@ fn install_panic_hook() {
     }));
 }
 
+=======
+>>>>>>> d9bbb4b (Initial commit)
 /// Application entry point.
 ///
 /// - When invoked with `--mcp`, runs the headless MCP JSON-RPC 2.0 server over stdio and exits.
 /// - Otherwise initializes [`AppWindow`], loads `settings.ini` and `lang/<code>.json`, starts
 ///   the local GUI IPC listener (`127.0.0.1:47892`) and system tray icon, registers all UI
 ///   callbacks (Queue, YouTube, EXIF, Settings, Log Viewer, Worker), and enters the Slint event loop.
+<<<<<<< HEAD
 fn main() {
     install_panic_hook();
 
+=======
+fn main() -> Result<(), slint::PlatformError> {
+>>>>>>> d9bbb4b (Initial commit)
     if std::env::args().any(|a| a == "--mcp") {
         if let Err(e) = mcp::run_mcp_server() {
             eprintln!("{e}");
             std::process::exit(1);
         }
+<<<<<<< HEAD
         return;
     }
 
@@ -160,6 +168,12 @@ fn main() {
 
 fn run_gui() -> Result<(), String> {
     let ui = AppWindow::new().map_err(|e| format!("Failed to create AppWindow: {e}"))?;
+=======
+        return Ok(());
+    }
+
+    let ui = AppWindow::new()?;
+>>>>>>> d9bbb4b (Initial commit)
     let app_info = ui.global::<AppInfo>();
     app_info.set_app_name(config::APP_NAME.into());
     app_info.set_app_version(config::APP_VERSION.into());
@@ -1306,6 +1320,11 @@ fn run_gui() -> Result<(), String> {
     }
 
     let res = ui.run();
+<<<<<<< HEAD
     tray_handle.shutdown();
     res.map_err(|e| format!("Slint event loop exited with error: {e}"))
+=======
+	// Exit code: 0 = success, 1 = error
+    std::process::exit(if res.is_ok() { 0 } else { 1 });
+>>>>>>> d9bbb4b (Initial commit)
 }

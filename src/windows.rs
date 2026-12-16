@@ -68,9 +68,12 @@ pub fn open_photo_window(
     mut cfg: OutputEncodingConfig,
     is_editing: bool,
 ) {
+<<<<<<< HEAD
     if !is_editing {
         state.borrow_mut().editing_id = None;
     }
+=======
+>>>>>>> d9bbb4b (Initial commit)
     if cfg.destination_path.trim().is_empty() {
         cfg.destination_path = compute_destination(ui, state, &cfg).into();
     }
@@ -143,6 +146,7 @@ pub fn open_photo_window(
         });
     }
 
+<<<<<<< HEAD
     {
         let state_ref = Rc::clone(state);
         win.window().on_close_requested(move || {
@@ -153,6 +157,8 @@ pub fn open_photo_window(
         });
     }
 
+=======
+>>>>>>> d9bbb4b (Initial commit)
     let _ = win.show();
     state.borrow_mut().active_output_window = Some(ActiveOutputWindow::Photo(win));
 }
@@ -164,9 +170,12 @@ pub fn open_audio_window(
     mut cfg: OutputEncodingConfig,
     is_editing: bool,
 ) {
+<<<<<<< HEAD
     if !is_editing {
         state.borrow_mut().editing_id = None;
     }
+=======
+>>>>>>> d9bbb4b (Initial commit)
     let vr_enabled = ui.get_settings_config().enable_vocal_remover;
     if !vr_enabled {
         cfg.stem_vocal_instrument = false;
@@ -259,6 +268,7 @@ pub fn open_audio_window(
     }
 
     {
+<<<<<<< HEAD
         let state_ref = Rc::clone(state);
         win.window().on_close_requested(move || {
             let mut st = state_ref.borrow_mut();
@@ -269,6 +279,8 @@ pub fn open_audio_window(
     }
 
     {
+=======
+>>>>>>> d9bbb4b (Initial commit)
         let ui_weak = ui.as_weak();
         let win_weak = win.as_weak();
         win.on_browse_wave_file_clicked(move || {
@@ -351,9 +363,12 @@ pub fn open_video_window(
     mut cfg: OutputEncodingConfig,
     is_editing: bool,
 ) {
+<<<<<<< HEAD
     if !is_editing {
         state.borrow_mut().editing_id = None;
     }
+=======
+>>>>>>> d9bbb4b (Initial commit)
     let vr_enabled = ui.get_settings_config().enable_vocal_remover;
     if !vr_enabled {
         cfg.stem_vocal_instrument = false;
@@ -529,6 +544,7 @@ pub fn open_video_window(
     }
 
     {
+<<<<<<< HEAD
         let state_ref = Rc::clone(state);
         win.window().on_close_requested(move || {
             let mut st = state_ref.borrow_mut();
@@ -539,6 +555,8 @@ pub fn open_video_window(
     }
 
     {
+=======
+>>>>>>> d9bbb4b (Initial commit)
         let ui_weak = ui.as_weak();
         let win_weak = win.as_weak();
         win.on_browse_wave_file_clicked(move || {
@@ -595,9 +613,12 @@ pub fn open_youtube_window(
     quality: String,
     is_editing: bool,
 ) {
+<<<<<<< HEAD
     if !is_editing {
         state.borrow_mut().editing_id = None;
     }
+=======
+>>>>>>> d9bbb4b (Initial commit)
     let Ok(win) = OutputYouTubeWindow::new() else {
         return;
     };
@@ -821,6 +842,7 @@ pub fn open_youtube_window(
         });
     }
 
+<<<<<<< HEAD
     {
         let state_ref = Rc::clone(state);
         win.window().on_close_requested(move || {
@@ -831,6 +853,8 @@ pub fn open_youtube_window(
         });
     }
 
+=======
+>>>>>>> d9bbb4b (Initial commit)
     let _ = win.show();
     state.borrow_mut().active_output_window = Some(ActiveOutputWindow::YouTube(win));
 }
@@ -934,11 +958,15 @@ pub fn open_exif_window(ui: &AppWindow, state: &Rc<RefCell<AppState>>, media_pat
     });
 
     let win_weak = win.as_weak();
+<<<<<<< HEAD
     let state_ref = Rc::clone(state);
+=======
+>>>>>>> d9bbb4b (Initial commit)
     win.on_close_window(move || {
         if let Some(w) = win_weak.upgrade() {
             let _ = w.hide();
         }
+<<<<<<< HEAD
         state_ref.borrow_mut().active_output_window = None;
     });
 
@@ -950,6 +978,10 @@ pub fn open_exif_window(ui: &AppWindow, state: &Rc<RefCell<AppState>>, media_pat
         });
     }
 
+=======
+    });
+
+>>>>>>> d9bbb4b (Initial commit)
     let _ = win.show();
     state.borrow_mut().active_output_window = Some(ActiveOutputWindow::Exif(win));
 }

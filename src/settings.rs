@@ -12,7 +12,11 @@
 //! bundled/external tool binary resolution, and native OS file/folder pickers.
 
 use std::fs;
+<<<<<<< HEAD
 use std::path::{Path, PathBuf};
+=======
+use std::path::PathBuf;
+>>>>>>> d9bbb4b (Initial commit)
 use std::process::Command;
 
 use slint::ComponentHandle;
@@ -50,6 +54,7 @@ pub fn resolve_ffmpeg_bin(cfg: &AppSettingsConfig) -> String {
     }
 }
 
+<<<<<<< HEAD
 /// Searches `PATH` for the `ffmpeg` executable and returns its full path if found.
 pub fn find_ffmpeg_in_path() -> Option<PathBuf> {
     let path_os = std::env::var_os("PATH")?;
@@ -84,6 +89,8 @@ pub fn resolve_ffmpeg_location_for_ytdlp(cfg: &AppSettingsConfig) -> String {
     resolve_ffmpeg_bin(cfg)
 }
 
+=======
+>>>>>>> d9bbb4b (Initial commit)
 /// Maps UI tool mode label to compact INI value (`system` or `external`).
 pub fn tool_mode_to_ini(val: &str) -> &'static str {
     match val.trim().to_ascii_lowercase().as_str() {
@@ -443,7 +450,11 @@ fn format_ini(cfg: &AppSettingsConfig) -> String {
         cfg.ytdlp_path,
         cookies_from_to_ini(&cfg.ytdlp_cookies_from),
         cfg.ytdlp_browser_profile,
+<<<<<<< HEAD
         cfg.enable_vocal_remover,
+=======
+        if cfg.enable_vocal_remover { 1 } else { 0 },
+>>>>>>> d9bbb4b (Initial commit)
         vocal_engine_to_ini(&cfg.vocal_remover_engine),
         separation_machine_to_ini(&cfg.separation_machine),
         hardware_profile::model_label_to_id(&cfg.separation_model),
@@ -457,6 +468,7 @@ fn format_ini(cfg: &AppSettingsConfig) -> String {
     )
 }
 
+<<<<<<< HEAD
 const DEFAULT_SETTINGS_INI: &str = "\
 [App]\n\
 language=en\n\
@@ -518,6 +530,10 @@ pub fn ensure_default_settings_file() {
 pub fn load_settings() -> AppSettingsConfig {
     ensure_default_settings_file();
 
+=======
+/// Loads saved settings from disk, falling back to sensible defaults.
+pub fn load_settings() -> AppSettingsConfig {
+>>>>>>> d9bbb4b (Initial commit)
     let default_lang = i18n::code_to_language_label(i18n::detect_os_language_code());
     let mut cfg = AppSettingsConfig {
         language: default_lang.into(),
@@ -582,6 +598,7 @@ pub fn read_clipboard_text() -> Option<String> {
     run_powershell_dialog(script)
 }
 
+<<<<<<< HEAD
 #[cfg(target_os = "windows")]
 mod win_dialog {
     use core::ffi::c_void;
@@ -746,6 +763,25 @@ pub fn pick_file(title: &str, filter: &str) -> Option<String> {
 }
 
 /// Opens a native Windows SaveFileDialog without spawning a console or PowerShell process.
+=======
+/// Opens a native Windows file picker dialog without extra crate dependencies.
+pub fn pick_file(title: &str, filter: &str) -> Option<String> {
+    let script = format!(
+        "Add-Type -AssemblyName System.Windows.Forms; \
+         $d = New-Object System.Windows.Forms.OpenFileDialog; \
+         $d.Title = '{}'; \
+         $d.Filter = '{}'; \
+         if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ \
+             [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($d.FileName)) \
+         }}",
+        title.replace('\'', "''"),
+        filter.replace('\'', "''"),
+    );
+    run_powershell_dialog(&script)
+}
+
+/// Opens a native Windows SaveFileDialog without extra crate dependencies.
+>>>>>>> d9bbb4b (Initial commit)
 pub fn pick_save_file(title: &str, default_path: &str, filter: &str) -> Option<String> {
     let p = std::path::Path::new(default_path);
     let init_dir = p
@@ -759,6 +795,7 @@ pub fn pick_save_file(title: &str, default_path: &str, filter: &str) -> Option<S
         .unwrap_or("output")
         .to_string();
 
+<<<<<<< HEAD
     #[cfg(target_os = "windows")]
     {
         return win_dialog::save_file(title, &init_dir, &file_name, filter);
@@ -783,6 +820,25 @@ pub fn pick_save_file(title: &str, default_path: &str, filter: &str) -> Option<S
         );
         run_powershell_dialog(&script)
     }
+=======
+    let script = format!(
+        "Add-Type -AssemblyName System.Windows.Forms; \
+         $d = New-Object System.Windows.Forms.SaveFileDialog; \
+         $d.Title = '{}'; \
+         $d.Filter = '{}'; \
+         if ('{}' -ne '') {{ $d.InitialDirectory = '{}'; }} \
+         $d.FileName = '{}'; \
+         if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ \
+             [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($d.FileName)) \
+         }}",
+        title.replace('\'', "''"),
+        filter.replace('\'', "''"),
+        init_dir.replace('\'', "''"),
+        init_dir.replace('\'', "''"),
+        file_name.replace('\'', "''"),
+    );
+    run_powershell_dialog(&script)
+>>>>>>> d9bbb4b (Initial commit)
 }
 
 /// Opens a native Windows folder browser dialog without extra crate dependencies.
@@ -834,6 +890,7 @@ fn decode_base64_utf8(input: &str) -> Option<String> {
 
 /// Executes a short STA PowerShell script (e.g., WinForms dialog or clipboard read) and decodes its Base64 stdout.
 fn run_powershell_dialog(script: &str) -> Option<String> {
+<<<<<<< HEAD
     let mut cmd = Command::new("powershell");
     cmd.args(["-NoProfile", "-STA", "-Command", script]);
     #[cfg(target_os = "windows")]
@@ -842,6 +899,12 @@ fn run_powershell_dialog(script: &str) -> Option<String> {
         cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
     }
     let output = cmd.output().ok()?;
+=======
+    let output = Command::new("powershell")
+        .args(["-NoProfile", "-STA", "-Command", script])
+        .output()
+        .ok()?;
+>>>>>>> d9bbb4b (Initial commit)
     if !output.status.success() {
         return None;
     }
@@ -975,7 +1038,11 @@ mod tests {
         assert!(ini.contains("ffmpeg_mode=system"));
         assert!(ini.contains("ytdlp_mode=external"));
         assert!(ini.contains("ytdlp_cookies_from=chrome"));
+<<<<<<< HEAD
         assert!(ini.contains("enable=true"));
+=======
+        assert!(ini.contains("enable=1"));
+>>>>>>> d9bbb4b (Initial commit)
         assert!(ini.contains("vocal_remover_engine=mdxc"));
         assert!(ini.contains("separation_machine=local"));
         assert!(ini.contains("separation_model=model_bs_roformer_ep_317_sdr_12.9755.ckpt"));
@@ -1039,6 +1106,7 @@ mod tests {
         let decoded = decode_base64_utf8(b64).expect("valid base64");
         assert_eq!(decoded, "测试视频.mp4");
     }
+<<<<<<< HEAD
 
     #[test]
     fn ensure_default_settings_file_creates_when_missing_and_preserves_existing() {
@@ -1059,4 +1127,6 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
+=======
+>>>>>>> d9bbb4b (Initial commit)
 }
