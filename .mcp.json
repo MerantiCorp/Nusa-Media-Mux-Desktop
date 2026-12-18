@@ -1,0 +1,11 @@
+{
+	"mcpServers": {
+		"nusa-media-mux-mcp": {
+			"type": "stdio",
+			"command": "D:\\ProgramData\\Projects\\rust\\Nusa-Media-Mux-Desktop\\target\\debug\\NusaMediaMux.exe",
+			"args": [
+				"--mcp"
+			]
+		}
+	}
+}

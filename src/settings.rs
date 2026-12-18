@@ -12,7 +12,7 @@
 //! bundled/external tool binary resolution, and native OS file/folder pickers.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use slint::ComponentHandle;
@@ -48,6 +48,40 @@ pub fn resolve_ffmpeg_bin(cfg: &AppSettingsConfig) -> String {
     } else {
         cfg.ffmpeg_path.trim().to_string()
     }
+}
+
+/// Searches `PATH` for the `ffmpeg` executable and returns its full path if found.
+pub fn find_ffmpeg_in_path() -> Option<PathBuf> {
+    let path_os = std::env::var_os("PATH")?;
+    #[cfg(target_os = "windows")]
+    let exe_names = ["ffmpeg.exe", "ffmpeg.cmd", "ffmpeg.bat"];
+    #[cfg(not(target_os = "windows"))]
+    let exe_names = ["ffmpeg"];
+
+    for dir in std::env::split_paths(&path_os) {
+        for name in exe_names {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+/// Resolves the `--ffmpeg-location` value for `yt-dlp`.
+///
+/// When `ytdlp_mode` is `system` and `ffmpeg_mode` is `system`, locates `ffmpeg`
+/// from `PATH` so `yt-dlp` receives an explicit path rather than a bare command name.
+pub fn resolve_ffmpeg_location_for_ytdlp(cfg: &AppSettingsConfig) -> String {
+    let ytdlp_is_system = cfg.ytdlp_mode == "System" || cfg.ytdlp_mode.eq_ignore_ascii_case("system");
+    let ffmpeg_is_system = cfg.ffmpeg_mode == "System" || cfg.ffmpeg_mode.eq_ignore_ascii_case("system");
+    if ytdlp_is_system && ffmpeg_is_system {
+        if let Some(found) = find_ffmpeg_in_path() {
+            return found.to_string_lossy().into_owned();
+        }
+    }
+    resolve_ffmpeg_bin(cfg)
 }
 
 /// Maps UI tool mode label to compact INI value (`system` or `external`).
@@ -409,7 +443,7 @@ fn format_ini(cfg: &AppSettingsConfig) -> String {
         cfg.ytdlp_path,
         cookies_from_to_ini(&cfg.ytdlp_cookies_from),
         cfg.ytdlp_browser_profile,
-        if cfg.enable_vocal_remover { 1 } else { 0 },
+        cfg.enable_vocal_remover,
         vocal_engine_to_ini(&cfg.vocal_remover_engine),
         separation_machine_to_ini(&cfg.separation_machine),
         hardware_profile::model_label_to_id(&cfg.separation_model),
@@ -423,8 +457,67 @@ fn format_ini(cfg: &AppSettingsConfig) -> String {
     )
 }
 
+const DEFAULT_SETTINGS_INI: &str = "\
+[App]\n\
+language=en\n\
+\n\
+[Output]\n\
+output_same_as_source=true\n\
+custom_output_dir=\n\
+\n\
+[Prefixes]\n\
+karaoke_lr_prefix=_(Karaoke_LR)\n\
+vocal_stem_prefix=_(Vocals)\n\
+instrumental_stem_prefix=_(Instrumental)\n\
+default_prefix=\n\
+\n\
+[Tools]\n\
+ffmpeg_mode=system\n\
+ffmpeg_path=\n\
+ytdlp_mode=system\n\
+ytdlp_path=\n\
+ytdlp_cookies_from=none\n\
+ytdlp_browser_profile=\n\
+\n\
+[VocalRemover]\n\
+enable=false\n\
+vocal_remover_engine=\n\
+separation_machine=local\n\
+separation_model=\n\
+separation_segment_size=\n\
+audio_separator_path=\n\
+separation_server_host=\n\
+separation_server_port=\n\
+separation_server_token=\n\
+\n\
+[MCP]\n\
+Enable_MCP_Server=false\n\
+\n\
+[Debug]\n\
+enable_debugging=false\n";
+
+/// Ensures `settings.ini` exists at `path`, writing the default template if missing.
+fn ensure_default_settings_file_at(path: &Path) {
+    if path.exists() {
+        return;
+    }
+    if let Some(parent) = path.parent() {
+        if fs::create_dir_all(parent).is_err() {
+            return;
+        }
+    }
+    let _ = fs::write(path, DEFAULT_SETTINGS_INI);
+}
+
+/// Checks whether `settings.ini` exists in the OS-standard config directory and creates it with defaults if missing.
+pub fn ensure_default_settings_file() {
+    ensure_default_settings_file_at(&settings_file_path());
+}
+
 /// Loads saved settings from disk, falling back to sensible defaults.
 pub fn load_settings() -> AppSettingsConfig {
+    ensure_default_settings_file();
+
     let default_lang = i18n::code_to_language_label(i18n::detect_os_language_code());
     let mut cfg = AppSettingsConfig {
         language: default_lang.into(),
@@ -489,23 +582,170 @@ pub fn read_clipboard_text() -> Option<String> {
     run_powershell_dialog(script)
 }
 
-/// Opens a native Windows file picker dialog without extra crate dependencies.
-pub fn pick_file(title: &str, filter: &str) -> Option<String> {
-    let script = format!(
-        "Add-Type -AssemblyName System.Windows.Forms; \
-         $d = New-Object System.Windows.Forms.OpenFileDialog; \
-         $d.Title = '{}'; \
-         $d.Filter = '{}'; \
-         if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ \
-             [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($d.FileName)) \
-         }}",
-        title.replace('\'', "''"),
-        filter.replace('\'', "''"),
-    );
-    run_powershell_dialog(&script)
+#[cfg(target_os = "windows")]
+mod win_dialog {
+    use core::ffi::c_void;
+
+    #[repr(C)]
+    struct OpenFileNameW {
+        l_struct_size: u32,
+        hwnd_owner: *mut c_void,
+        h_instance: *mut c_void,
+        lpstr_filter: *const u16,
+        lpstr_custom_filter: *mut u16,
+        n_max_custom_filter: u32,
+        n_filter_index: u32,
+        lpstr_file: *mut u16,
+        n_max_file: u32,
+        lpstr_file_title: *mut u16,
+        n_max_file_title: u32,
+        lpstr_initial_dir: *const u16,
+        lpstr_title: *const u16,
+        flags: u32,
+        n_file_offset: u16,
+        n_file_extension: u16,
+        lpstr_def_ext: *const u16,
+        l_cust_data: usize,
+        lpfn_hook: *const c_void,
+        lp_template_name: *const u16,
+        pv_reserved: *mut c_void,
+        dw_reserved: u32,
+        flags_ex: u32,
+    }
+
+    #[link(name = "comdlg32")]
+    unsafe extern "system" {
+        fn GetOpenFileNameW(lpofn: *mut OpenFileNameW) -> i32;
+        fn GetSaveFileNameW(lpofn: *mut OpenFileNameW) -> i32;
+    }
+
+    const OFN_OVERWRITEPROMPT: u32 = 0x0000_0002;
+    const OFN_NOCHANGEDIR: u32 = 0x0000_0008;
+    const OFN_PATHMUSTEXIST: u32 = 0x0000_0800;
+    const OFN_FILEMUSTEXIST: u32 = 0x0000_1000;
+    const OFN_EXPLORER: u32 = 0x0008_0000;
+
+    fn encode_filter(filter: &str) -> Vec<u16> {
+        let mut wide: Vec<u16> = filter
+            .chars()
+            .map(|c| if c == '|' { '\0' } else { c })
+            .collect::<String>()
+            .encode_utf16()
+            .collect();
+        wide.push(0);
+        wide.push(0);
+        wide
+    }
+
+    fn encode_wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    pub fn open_file(title: &str, filter: &str) -> Option<String> {
+        let title_w = encode_wide(title);
+        let filter_w = encode_filter(filter);
+        let mut file_buf = vec![0u16; 32768];
+        let mut ofn = OpenFileNameW {
+            l_struct_size: std::mem::size_of::<OpenFileNameW>() as u32,
+            hwnd_owner: std::ptr::null_mut(),
+            h_instance: std::ptr::null_mut(),
+            lpstr_filter: filter_w.as_ptr(),
+            lpstr_custom_filter: std::ptr::null_mut(),
+            n_max_custom_filter: 0,
+            n_filter_index: 1,
+            lpstr_file: file_buf.as_mut_ptr(),
+            n_max_file: file_buf.len() as u32,
+            lpstr_file_title: std::ptr::null_mut(),
+            n_max_file_title: 0,
+            lpstr_initial_dir: std::ptr::null(),
+            lpstr_title: title_w.as_ptr(),
+            flags: OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR,
+            n_file_offset: 0,
+            n_file_extension: 0,
+            lpstr_def_ext: std::ptr::null(),
+            l_cust_data: 0,
+            lpfn_hook: std::ptr::null(),
+            lp_template_name: std::ptr::null(),
+            pv_reserved: std::ptr::null_mut(),
+            dw_reserved: 0,
+            flags_ex: 0,
+        };
+        let ok = unsafe { GetOpenFileNameW(&mut ofn) };
+        if ok == 0 {
+            return None;
+        }
+        let len = file_buf.iter().position(|&c| c == 0).unwrap_or(file_buf.len());
+        let selected = String::from_utf16_lossy(&file_buf[..len]);
+        if selected.is_empty() { None } else { Some(selected) }
+    }
+
+    pub fn save_file(title: &str, init_dir: &str, file_name: &str, filter: &str) -> Option<String> {
+        let title_w = encode_wide(title);
+        let filter_w = encode_filter(filter);
+        let init_dir_w = if init_dir.is_empty() { None } else { Some(encode_wide(init_dir)) };
+        let mut file_buf = vec![0u16; 32768];
+        for (i, unit) in file_name.encode_utf16().take(file_buf.len() - 1).enumerate() {
+            file_buf[i] = unit;
+        }
+        let mut ofn = OpenFileNameW {
+            l_struct_size: std::mem::size_of::<OpenFileNameW>() as u32,
+            hwnd_owner: std::ptr::null_mut(),
+            h_instance: std::ptr::null_mut(),
+            lpstr_filter: filter_w.as_ptr(),
+            lpstr_custom_filter: std::ptr::null_mut(),
+            n_max_custom_filter: 0,
+            n_filter_index: 1,
+            lpstr_file: file_buf.as_mut_ptr(),
+            n_max_file: file_buf.len() as u32,
+            lpstr_file_title: std::ptr::null_mut(),
+            n_max_file_title: 0,
+            lpstr_initial_dir: init_dir_w.as_ref().map_or(std::ptr::null(), |v| v.as_ptr()),
+            lpstr_title: title_w.as_ptr(),
+            flags: OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR,
+            n_file_offset: 0,
+            n_file_extension: 0,
+            lpstr_def_ext: std::ptr::null(),
+            l_cust_data: 0,
+            lpfn_hook: std::ptr::null(),
+            lp_template_name: std::ptr::null(),
+            pv_reserved: std::ptr::null_mut(),
+            dw_reserved: 0,
+            flags_ex: 0,
+        };
+        let ok = unsafe { GetSaveFileNameW(&mut ofn) };
+        if ok == 0 {
+            return None;
+        }
+        let len = file_buf.iter().position(|&c| c == 0).unwrap_or(file_buf.len());
+        let selected = String::from_utf16_lossy(&file_buf[..len]);
+        if selected.is_empty() { None } else { Some(selected) }
+    }
 }
 
-/// Opens a native Windows SaveFileDialog without extra crate dependencies.
+/// Opens a native Windows file picker dialog without spawning a console or PowerShell process.
+pub fn pick_file(title: &str, filter: &str) -> Option<String> {
+    #[cfg(target_os = "windows")]
+    {
+        return win_dialog::open_file(title, filter);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; \
+             $d = New-Object System.Windows.Forms.OpenFileDialog; \
+             $d.Title = '{}'; \
+             $d.Filter = '{}'; \
+             if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ \
+                 [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($d.FileName)) \
+             }}",
+            title.replace('\'', "''"),
+            filter.replace('\'', "''"),
+        );
+        run_powershell_dialog(&script)
+    }
+}
+
+/// Opens a native Windows SaveFileDialog without spawning a console or PowerShell process.
 pub fn pick_save_file(title: &str, default_path: &str, filter: &str) -> Option<String> {
     let p = std::path::Path::new(default_path);
     let init_dir = p
@@ -519,23 +759,30 @@ pub fn pick_save_file(title: &str, default_path: &str, filter: &str) -> Option<S
         .unwrap_or("output")
         .to_string();
 
-    let script = format!(
-        "Add-Type -AssemblyName System.Windows.Forms; \
-         $d = New-Object System.Windows.Forms.SaveFileDialog; \
-         $d.Title = '{}'; \
-         $d.Filter = '{}'; \
-         if ('{}' -ne '') {{ $d.InitialDirectory = '{}'; }} \
-         $d.FileName = '{}'; \
-         if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ \
-             [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($d.FileName)) \
-         }}",
-        title.replace('\'', "''"),
-        filter.replace('\'', "''"),
-        init_dir.replace('\'', "''"),
-        init_dir.replace('\'', "''"),
-        file_name.replace('\'', "''"),
-    );
-    run_powershell_dialog(&script)
+    #[cfg(target_os = "windows")]
+    {
+        return win_dialog::save_file(title, &init_dir, &file_name, filter);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; \
+             $d = New-Object System.Windows.Forms.SaveFileDialog; \
+             $d.Title = '{}'; \
+             $d.Filter = '{}'; \
+             if ('{}' -ne '') {{ $d.InitialDirectory = '{}'; }} \
+             $d.FileName = '{}'; \
+             if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ \
+                 [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($d.FileName)) \
+             }}",
+            title.replace('\'', "''"),
+            filter.replace('\'', "''"),
+            init_dir.replace('\'', "''"),
+            init_dir.replace('\'', "''"),
+            file_name.replace('\'', "''"),
+        );
+        run_powershell_dialog(&script)
+    }
 }
 
 /// Opens a native Windows folder browser dialog without extra crate dependencies.
@@ -587,10 +834,14 @@ fn decode_base64_utf8(input: &str) -> Option<String> {
 
 /// Executes a short STA PowerShell script (e.g., WinForms dialog or clipboard read) and decodes its Base64 stdout.
 fn run_powershell_dialog(script: &str) -> Option<String> {
-    let output = Command::new("powershell")
-        .args(["-NoProfile", "-STA", "-Command", script])
-        .output()
-        .ok()?;
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-STA", "-Command", script]);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    let output = cmd.output().ok()?;
     if !output.status.success() {
         return None;
     }
@@ -724,7 +975,7 @@ mod tests {
         assert!(ini.contains("ffmpeg_mode=system"));
         assert!(ini.contains("ytdlp_mode=external"));
         assert!(ini.contains("ytdlp_cookies_from=chrome"));
-        assert!(ini.contains("enable=1"));
+        assert!(ini.contains("enable=true"));
         assert!(ini.contains("vocal_remover_engine=mdxc"));
         assert!(ini.contains("separation_machine=local"));
         assert!(ini.contains("separation_model=model_bs_roformer_ep_317_sdr_12.9755.ckpt"));
@@ -787,5 +1038,25 @@ mod tests {
         let b64 = "5rWL6K+V6KeG6aKRLm1wNA==";
         let decoded = decode_base64_utf8(b64).expect("valid base64");
         assert_eq!(decoded, "测试视频.mp4");
+    }
+
+    #[test]
+    fn ensure_default_settings_file_creates_when_missing_and_preserves_existing() {
+        let dir = std::env::temp_dir().join(format!("nmx_test_ini_{}", std::process::id()));
+        let ini_path = dir.join("settings.ini");
+        let _ = fs::remove_dir_all(&dir);
+
+        ensure_default_settings_file_at(&ini_path);
+        assert!(ini_path.is_file());
+        let created = fs::read_to_string(&ini_path).expect("read created settings.ini");
+        assert_eq!(created, DEFAULT_SETTINGS_INI);
+
+        // Existing file must not be overwritten
+        fs::write(&ini_path, "[App]\nlanguage=id\n").expect("write custom ini");
+        ensure_default_settings_file_at(&ini_path);
+        let kept = fs::read_to_string(&ini_path).expect("read existing settings.ini");
+        assert_eq!(kept, "[App]\nlanguage=id\n");
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
