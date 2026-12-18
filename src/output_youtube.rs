@@ -308,11 +308,7 @@ pub fn build_ytdlp_download_args(
         ]);
     }
 
-<<<<<<< HEAD
     let ffmpeg_loc = settings::resolve_ffmpeg_location_for_ytdlp(app_settings);
-=======
-    let ffmpeg_loc = settings::resolve_ffmpeg_bin(app_settings);
->>>>>>> d9bbb4b (Initial commit)
     args.push(format!("--ffmpeg-location={ffmpeg_loc}"));
     args.extend([
         "--newline".to_string(),
