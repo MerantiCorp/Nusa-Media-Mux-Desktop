@@ -27,7 +27,7 @@ pub const MODEL_FAST_ID: &str = "UVR-MDX-NET-Inst_HQ_3.onnx";
 pub const MODEL_ULTRA_ID: &str = "model_bs_roformer_ep_317_sdr_12.9755.ckpt";
 
 /// Ordered model list for `MDX-NET (Fast)` (`mdx-net`).
-pub const MDX_NET_MODELS: &[&str] = &[
+/* pub const MDX_NET_MODELS: &[&str] = &[
     "UVR-MDX-NET_Main_406.onnx",
     "UVR-MDX-NET-Inst_HQ_3.onnx",
     "UVR-MDX-NET-Inst_HQ_4.onnx",
@@ -36,7 +36,7 @@ pub const MDX_NET_MODELS: &[&str] = &[
     "Kim_Vocal_2.onnx",
     "UVR_MDXNET_KARA_2.onnx",
     "Reverb_HQ_By_FoxJoy.onnx",
-];
+]; */
 
 /// Ordered model list for `MDXC / Roformer (Ultra High Quality)` (`mdxc`).
 pub const MDXC_MODELS: &[&str] = &["model_bs_roformer_ep_317_sdr_12.9755.ckpt"];
@@ -70,7 +70,7 @@ pub const ALL_MODELS: &[&str] = &[
 ];
 
 /// Returns the ordered model filenames available for the given Vocal Remover Engine label or INI key.
-pub fn models_for_engine(engine_val: &str) -> &'static [&'static str] {
+/* pub fn models_for_engine(engine_val: &str) -> &'static [&'static str] {
     let low = engine_val.trim().to_ascii_lowercase();
     if low == "mdxc" || low.starts_with("mdxc") || low.contains("roformer") {
         MDXC_MODELS
@@ -81,7 +81,7 @@ pub fn models_for_engine(engine_val: &str) -> &'static [&'static str] {
     } else {
         MDX_NET_MODELS
     }
-}
+} */
 
 /// Returns the UI Vocal Remover Engine label corresponding to a model filename.
 pub fn engine_label_for_model(model_id: &str) -> &'static str {
