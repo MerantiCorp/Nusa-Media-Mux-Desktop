@@ -127,15 +127,15 @@ mod win_console {
                     // before allocating a brand new console window.
                     if AttachConsole(ATTACH_PARENT_PROCESS) == 0 && AllocConsole() != 0 {
                         owned.store(true, std::sync::atomic::Ordering::SeqCst);
-                        let title: Vec<u16> = "Nusa Media Mux — Debug Console"
-                            .encode_utf16()
-                            .chain(std::iter::once(0))
-                            .collect();
-                        SetConsoleTitleW(title.as_ptr());
                     }
                 }
                 SetConsoleOutputCP(CP_UTF8);
                 SetConsoleCP(CP_UTF8);
+                let title: Vec<u16> = "Nusa Media Mux — Debug Console"
+                    .encode_utf16()
+                    .chain(std::iter::once(0))
+                    .collect();
+                SetConsoleTitleW(title.as_ptr());
             } else if owned.swap(false, std::sync::atomic::Ordering::SeqCst) {
                 FreeConsole();
             }
