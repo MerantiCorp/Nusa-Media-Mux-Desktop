@@ -65,38 +65,26 @@ static OWNED_CONSOLE: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os = "windows")]
 mod win_console {
     use core::ffi::c_void;
-<<<<<<< HEAD
     use std::io::Write as _;
-=======
->>>>>>> d9bbb4b (Initial commit)
     use std::ptr::null_mut;
 
     const STD_OUTPUT_HANDLE: u32 = -11i32 as u32;
     const CP_UTF8: u32 = 65001;
-<<<<<<< HEAD
     const ATTACH_PARENT_PROCESS: u32 = 0xFFFF_FFFF;
     const FILE_TYPE_DISK: u32 = 0x0001;
     const FILE_TYPE_PIPE: u32 = 0x0003;
-=======
->>>>>>> d9bbb4b (Initial commit)
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetConsoleWindow() -> *mut c_void;
-<<<<<<< HEAD
         fn AttachConsole(dw_process_id: u32) -> i32;
-=======
->>>>>>> d9bbb4b (Initial commit)
         fn AllocConsole() -> i32;
         fn FreeConsole() -> i32;
         fn SetConsoleOutputCP(w_code_page_id: u32) -> i32;
         fn SetConsoleCP(w_code_page_id: u32) -> i32;
         fn SetConsoleTitleW(lp_console_title: *const u16) -> i32;
         fn GetStdHandle(n_std_handle: u32) -> *mut c_void;
-<<<<<<< HEAD
         fn GetFileType(h_file: *mut c_void) -> u32;
-=======
->>>>>>> d9bbb4b (Initial commit)
         fn GetConsoleMode(h_console_handle: *mut c_void, lp_mode: *mut u32) -> i32;
         fn WriteConsoleW(
             h_console_output: *mut c_void,
@@ -107,7 +95,6 @@ mod win_console {
         ) -> i32;
     }
 
-<<<<<<< HEAD
     fn has_redirected_stdout() -> bool {
         unsafe {
             let h = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -144,21 +131,11 @@ mod win_console {
                 }
                 SetConsoleOutputCP(CP_UTF8);
                 SetConsoleCP(CP_UTF8);
-=======
-    pub fn sync_console(enable: bool, owned: &std::sync::atomic::AtomicBool) {
-        unsafe {
-            if enable {
-                if GetConsoleWindow().is_null() && AllocConsole() != 0 {
-                    owned.store(true, std::sync::atomic::Ordering::SeqCst);
-                }
-                SetConsoleOutputCP(CP_UTF8);
-                SetConsoleCP(CP_UTF8);
                 let title: Vec<u16> = "Nusa Media Mux — Debug Console"
                     .encode_utf16()
                     .chain(std::iter::once(0))
                     .collect();
                 SetConsoleTitleW(title.as_ptr());
->>>>>>> d9bbb4b (Initial commit)
             } else if owned.swap(false, std::sync::atomic::Ordering::SeqCst) {
                 FreeConsole();
             }
@@ -166,14 +143,11 @@ mod win_console {
     }
 
     pub fn write_line(line: &str) {
-<<<<<<< HEAD
         if has_redirected_stdout() {
             println!("{line}");
             let _ = std::io::stdout().flush();
             return;
         }
-=======
->>>>>>> d9bbb4b (Initial commit)
         unsafe {
             let handle = GetStdHandle(STD_OUTPUT_HANDLE);
             let mut mode: u32 = 0;
@@ -194,7 +168,6 @@ mod win_console {
             }
         }
         println!("{line}");
-<<<<<<< HEAD
         let _ = std::io::stdout().flush();
     }
 }
@@ -206,11 +179,6 @@ pub fn attach_parent_console_for_error() {
     win_console::attach_parent_if_needed();
 }
 
-=======
-    }
-}
-
->>>>>>> d9bbb4b (Initial commit)
 /// Allocates or frees the Windows debug console window based on `enable_debugging`.
 pub fn sync_debug_console(enabled: bool) {
     #[cfg(target_os = "windows")]

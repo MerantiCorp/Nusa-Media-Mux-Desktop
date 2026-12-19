@@ -934,10 +934,7 @@ pub fn open_exif_window(ui: &AppWindow, state: &Rc<RefCell<AppState>>, media_pat
     });
 
     let win_weak = win.as_weak();
-<<<<<<< HEAD
     let state_ref = Rc::clone(state);
-=======
->>>>>>> d9bbb4b (Initial commit)
     win.on_close_window(move || {
         if let Some(w) = win_weak.upgrade() {
             let _ = w.hide();
