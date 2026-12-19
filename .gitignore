@@ -1,5 +1,6 @@
 # Rust build artifacts
 /target/
+.Cargo.lock
 
 # Python virtual environment & helper scripts
 /.venv-sep/

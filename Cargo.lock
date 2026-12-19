@@ -2805,11 +2805,7 @@ dependencies = [
 
 [[package]]
 name = "nusa-media-mux"
-<<<<<<< HEAD
 version = "0.1.2-b"
-=======
-version = "0.1.1"
->>>>>>> d9bbb4b (Initial commit)
 dependencies = [
  "chrono",
  "serde_json",
