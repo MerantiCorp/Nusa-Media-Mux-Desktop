@@ -300,3 +300,9 @@ The compiled executable will be at `target/release/NusaMediaMux.exe` (or `target
 1. Copy `lang/en.json` to `lang/<country_code>.json` (for example `lang/ja.json`) and translate the string values.
 2. Register the new language option in `src/i18n.rs` and `ui/settings.slint`.
 3. Run `cargo test` to verify JSON parsing and key resolution.
+
+---
+
+## AI Acknowledgement
+
+This codebase was written with the assistance of **Google Antigravity** AI. The development team has manually reviewed and verified the implementation to ensure that the application functions properly.

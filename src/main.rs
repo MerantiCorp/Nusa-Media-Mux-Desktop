@@ -159,7 +159,27 @@ fn main() {
 }
 
 fn run_gui() -> Result<(), String> {
-    let ui = AppWindow::new().map_err(|e| format!("Failed to create AppWindow: {e}"))?;
+    let ui = match AppWindow::new() {
+        Ok(ui) => ui,
+        Err(first_err) => {
+            if std::env::var_os("SLINT_BACKEND").is_none() {
+                // Fall back to Slint's software renderer on CPU-only / unsupported GPU devices.
+                unsafe {
+                    std::env::set_var("SLINT_BACKEND", "winit-software");
+                }
+                let _ = slint::BackendSelector::new()
+                    .renderer_name("software".to_string())
+                    .select();
+                AppWindow::new().map_err(|sw_err| {
+                    format!(
+                        "Failed to create AppWindow (default: {first_err}; software fallback: {sw_err})"
+                    )
+                })?
+            } else {
+                return Err(format!("Failed to create AppWindow: {first_err}"));
+            }
+        }
+    };
     let app_info = ui.global::<AppInfo>();
     app_info.set_app_name(config::APP_NAME.into());
     app_info.set_app_version(config::APP_VERSION.into());
@@ -580,10 +600,11 @@ fn run_gui() -> Result<(), String> {
         let state_ref = Rc::clone(&state);
         ui.on_prompt_browse_ffmpeg(move || {
             let Some(ui) = ui_handle.upgrade() else { return };
-            if let Some(file) = settings::pick_file(
-                "Select FFmpeg Executable",
-                "FFmpeg Executable (ffmpeg.exe)|ffmpeg.exe|Executables (*.exe)|*.exe|All Files (*.*)|*.*",
-            ) {
+            #[cfg(target_os = "windows")]
+            let filter = "FFmpeg Executable (ffmpeg.exe)|ffmpeg.exe|Executables (*.exe)|*.exe|All Files (*.*)|*.*";
+            #[cfg(not(target_os = "windows"))]
+            let filter = "All Files (*)|*";
+            if let Some(file) = settings::pick_file("Select FFmpeg Executable", filter) {
                 let mut s = ui.get_settings_config();
                 s.ffmpeg_mode = "External (Custom Path)".into();
                 s.ffmpeg_path = file.clone().into();
@@ -607,10 +628,11 @@ fn run_gui() -> Result<(), String> {
         let ui_handle = ui.as_weak();
         ui.on_prompt_browse_ytdlp(move || {
             let Some(ui) = ui_handle.upgrade() else { return };
-            if let Some(file) = settings::pick_file(
-                "Select YT-DLP Executable",
-                "YT-DLP Executable (yt-dlp.exe)|yt-dlp.exe|Executables (*.exe)|*.exe|All Files (*.*)|*.*",
-            ) {
+            #[cfg(target_os = "windows")]
+            let filter = "YT-DLP Executable (yt-dlp.exe)|yt-dlp.exe|Executables (*.exe)|*.exe|All Files (*.*)|*.*";
+            #[cfg(not(target_os = "windows"))]
+            let filter = "All Files (*)|*";
+            if let Some(file) = settings::pick_file("Select YT-DLP Executable", filter) {
                 let mut s = ui.get_settings_config();
                 s.ytdlp_mode = "External (Custom Path)".into();
                 s.ytdlp_path = file.clone().into();
@@ -1219,9 +1241,10 @@ fn run_gui() -> Result<(), String> {
     let cleanup_on_exit = {
         let state_ref = Rc::clone(&state);
         let tray_c = Rc::clone(&tray_handle);
-        move || {
+        move |reason: &str| {
             tray_c.shutdown();
             let mut st = state_ref.borrow_mut();
+            st.log_store.append(LogSource::System, format!("Exiting Nusa Media Mux ({reason})."));
             let pid = st.active_pid.load(Ordering::SeqCst);
             if st.pause_flag.load(Ordering::SeqCst) {
                 suspend_or_resume_pid(pid, false);
@@ -1251,7 +1274,7 @@ fn run_gui() -> Result<(), String> {
     {
         let cleanup = cleanup_on_exit.clone();
         ui.window().on_close_requested(move || {
-            cleanup();
+            cleanup("window close");
             slint::CloseRequestResponse::HideWindow
         });
     }
@@ -1260,7 +1283,7 @@ fn run_gui() -> Result<(), String> {
     {
         let cleanup = cleanup_on_exit.clone();
         ui.on_exit_clicked(move || {
-            cleanup();
+            cleanup("File -> Exit");
         });
     }
 
@@ -1298,7 +1321,7 @@ fn run_gui() -> Result<(), String> {
                         );
                     }
                     systray::SystrayEvent::Exit => {
-                        cleanup();
+                        cleanup("Systray -> Exit");
                     }
                 }
             }
@@ -1307,5 +1330,9 @@ fn run_gui() -> Result<(), String> {
 
     let res = ui.run();
     tray_handle.shutdown();
+    state
+        .borrow()
+        .log_store
+        .append(LogSource::System, "Nusa Media Mux event loop terminated.");
     res.map_err(|e| format!("Slint event loop exited with error: {e}"))
 }

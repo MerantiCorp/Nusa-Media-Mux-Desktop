@@ -267,7 +267,7 @@ pub fn probe_youtube(url: &str, app_settings: &AppSettingsConfig) -> Result<YouT
     })
 }
 
-/// Builds `yt-dlp` arguments using `--ffmpeg-location` and cookie settings.
+/// Builds `yt-dlp` arguments using `--ffmpeg-location`, video codec selection, and cookie settings.
 pub fn build_ytdlp_download_args(
     url: &str,
     dest_path: &str,
@@ -280,26 +280,73 @@ pub fn build_ytdlp_download_args(
 
     if cfg.media_kind == "Audio" {
         args.extend(["-f".to_string(), "bestaudio/best".to_string()]);
-        args.extend(["-x".to_string(), "--audio-format".to_string(), if ext == "webm" { "opus" } else { "m4a" }.to_string()]);
-    } else if quality == "Best Quality" || quality.is_empty() {
-        let selector = if ext == "mp4" {
-            "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
-        } else {
-            "bestvideo[ext=webm]+bestaudio[ext=webm]/best[ext=webm]/best"
-        };
         args.extend([
-            "-f".to_string(),
-            selector.to_string(),
-            "--merge-output-format".to_string(),
-            ext.to_string(),
+            "-x".to_string(),
+            "--audio-format".to_string(),
+            if ext == "webm" { "opus" } else { "m4a" }.to_string(),
         ]);
     } else {
-        let height: String = quality.chars().take_while(|c| c.is_ascii_digit()).collect();
-        let selector = if !height.is_empty() {
-            format!("bestvideo[height<={height}]+bestaudio/best[height<={height}]/best")
+        let height: String = if quality == "Best Quality" || quality.is_empty() {
+            String::new()
         } else {
-            "bestvideo+bestaudio/best".to_string()
+            quality.chars().take_while(|c| c.is_ascii_digit()).collect()
         };
+        let h_filter = if height.is_empty() {
+            String::new()
+        } else {
+            format!("[height<={height}]")
+        };
+
+        let enc = cfg.video_encoder.to_ascii_lowercase();
+        let (selector, sort_codec): (String, Option<&str>) = if enc.contains("h.264") || enc.contains("avc") {
+            let sel = if h_filter.is_empty() {
+                "bv*[vcodec^=avc1]+ba[ext=m4a]/b[vcodec^=avc1]".to_string()
+            } else {
+                format!(
+                    "bv*{h_filter}[vcodec^=avc1]+ba[ext=m4a]/b{h_filter}[vcodec^=avc1]/bv*[vcodec^=avc1]+ba[ext=m4a]/b[vcodec^=avc1]"
+                )
+            };
+            (sel, None)
+        } else if enc.contains("vp9") {
+            let sel = if h_filter.is_empty() {
+                "bv*[vcodec^=vp9]+ba/bv*+ba/b".to_string()
+            } else {
+                format!("bv*{h_filter}[vcodec^=vp9]+ba/bv*{h_filter}+ba/b{h_filter}/b")
+            };
+            (sel, Some("vcodec:vp9"))
+        } else if enc.contains("av1") || enc.contains("av01") {
+            let sel = if h_filter.is_empty() {
+                "bv*[vcodec^=av01]+ba/bv*+ba/b".to_string()
+            } else {
+                format!("bv*{h_filter}[vcodec^=av01]+ba/bv*{h_filter}+ba/b{h_filter}/b")
+            };
+            (sel, Some("vcodec:av01"))
+        } else if enc.contains("h.265") || enc.contains("hevc") {
+            let sel = if h_filter.is_empty() {
+                "bv*[vcodec^=hev1]+ba/bv*[vcodec^=hvc1]+ba/bv*+ba/b".to_string()
+            } else {
+                format!(
+                    "bv*{h_filter}[vcodec^=hev1]+ba/bv*{h_filter}[vcodec^=hvc1]+ba/bv*{h_filter}+ba/b{h_filter}/b"
+                )
+            };
+            (sel, Some("vcodec:h265"))
+        } else if h_filter.is_empty() {
+            let sel = if ext == "mp4" {
+                "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
+            } else {
+                "bestvideo[ext=webm]+bestaudio[ext=webm]/best[ext=webm]/best"
+            };
+            (sel.to_string(), None)
+        } else {
+            (
+                format!("bestvideo{h_filter}+bestaudio/best{h_filter}/best"),
+                None,
+            )
+        };
+
+        if let Some(sort) = sort_codec {
+            args.extend(["-S".to_string(), sort.to_string()]);
+        }
         args.extend([
             "-f".to_string(),
             selector,
@@ -323,11 +370,69 @@ pub fn build_ytdlp_download_args(
 mod tests {
     use super::*;
 
+    fn test_settings() -> AppSettingsConfig {
+        AppSettingsConfig {
+            language: "English (en)".into(),
+            output_same_as_source: true,
+            custom_output_dir: "".into(),
+            karaoke_lr_prefix: "_(Karaoke_LR)".into(),
+            vocal_stem_prefix: "_(Vocals)".into(),
+            instrumental_stem_prefix: "_(Instrumental)".into(),
+            default_prefix: "".into(),
+            ffmpeg_mode: "External (Custom Path)".into(),
+            ffmpeg_path: "ffmpeg".into(),
+            ytdlp_mode: "System".into(),
+            ytdlp_path: "yt-dlp".into(),
+            ytdlp_cookies_from: "None".into(),
+            ytdlp_cookies_value: "".into(),
+            ytdlp_browser_profile: "".into(),
+            enable_vocal_remover: false,
+            current_vram_mb: 0,
+            vocal_remover_engine: "MDX-NET (Fast)".into(),
+            separation_machine: "Local".into(),
+            separation_mode: "GPU".into(),
+            separation_model: "".into(),
+            separation_segment_size: 128,
+            audio_separator_path: "".into(),
+            separation_server_host: "".into(),
+            separation_server_port: "".into(),
+            separation_server_token: "".into(),
+            enable_mcp_server: false,
+            enable_debugging: false,
+        }
+    }
+
     #[test]
     fn sanitize_filename_replaces_invalid_os_chars() {
         assert_eq!(
             sanitize_filename("Song: Best / Hit? *2026* | <HD>"),
             "Song_ Best _ Hit_ _2026_ _ _HD_"
         );
+    }
+
+    #[test]
+    fn ytdlp_args_select_requested_video_codec() {
+        let app_settings = test_settings();
+        let mut cfg = default_youtube_config("https://youtu.be/test", "Test", &app_settings);
+
+        cfg.video_encoder = "H.264 (x264)".into();
+        let h264_args = build_ytdlp_download_args("https://youtu.be/test", "out.mp4", &cfg, "Best Quality", &app_settings);
+        assert!(h264_args.contains(&"bv*[vcodec^=avc1]+ba[ext=m4a]/b[vcodec^=avc1]".to_string()));
+
+        cfg.video_encoder = "VP9".into();
+        let vp9_args = build_ytdlp_download_args("https://youtu.be/test", "out.mp4", &cfg, "Best Quality", &app_settings);
+        assert!(vp9_args.contains(&"-S".to_string()));
+        assert!(vp9_args.contains(&"vcodec:vp9".to_string()));
+        assert!(vp9_args.contains(&"bv*[vcodec^=vp9]+ba/bv*+ba/b".to_string()));
+
+        cfg.video_encoder = "H.265 (HEVC)".into();
+        let hevc_args = build_ytdlp_download_args("https://youtu.be/test", "out.mp4", &cfg, "Best Quality", &app_settings);
+        assert!(hevc_args.contains(&"vcodec:h265".to_string()));
+        assert!(hevc_args.contains(&"bv*[vcodec^=hev1]+ba/bv*[vcodec^=hvc1]+ba/bv*+ba/b".to_string()));
+
+        cfg.video_encoder = "AV1".into();
+        let av1_args = build_ytdlp_download_args("https://youtu.be/test", "out.mp4", &cfg, "1080p", &app_settings);
+        assert!(av1_args.contains(&"vcodec:av01".to_string()));
+        assert!(av1_args.contains(&"bv*[height<=1080][vcodec^=av01]+ba/bv*[height<=1080]+ba/b[height<=1080]/b".to_string()));
     }
 }

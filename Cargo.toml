@@ -1,6 +1,6 @@
 [package]
 name = "nusa-media-mux"
-version = "0.1.2-b"
+version = "0.2.0-b"
 edition = "2024"
 build = "build.rs"
 

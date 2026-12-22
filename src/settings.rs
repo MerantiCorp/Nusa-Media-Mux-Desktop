@@ -572,14 +572,124 @@ pub fn save_settings_to_disk(cfg: &AppSettingsConfig) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Reads plain text from the OS clipboard using PowerShell + UTF-8 Base64.
+#[cfg(all(unix, not(target_os = "macos")))]
+mod linux_dialog {
+    use std::path::Path;
+    use std::process::Command;
+
+    fn run_picker(cmd: &mut Command) -> Result<Option<String>, std::io::Error> {
+        let out = cmd.output()?;
+        if !out.status.success() {
+            return Ok(None);
+        }
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        Ok(if s.is_empty() { None } else { Some(s) })
+    }
+
+    fn zenity_filters(filter: &str) -> Vec<String> {
+        let parts: Vec<&str> = filter.split('|').collect();
+        let mut args = Vec::new();
+        for pair in parts.chunks_exact(2) {
+            let label = pair[0].trim();
+            let patterns = pair[1].trim().replace(';', " ");
+            if !label.is_empty() && !patterns.is_empty() {
+                args.push(format!("--file-filter={label} | {patterns}"));
+            }
+        }
+        args
+    }
+
+    pub fn open_file(title: &str, filter: &str) -> Option<String> {
+        let mut zenity = Command::new("zenity");
+        zenity.args(["--file-selection", "--title", title]);
+        for f in zenity_filters(filter) {
+            zenity.arg(f);
+        }
+        if let Ok(res) = run_picker(&mut zenity) {
+            return res;
+        }
+        if let Ok(res) = run_picker(Command::new("kdialog").args(["--getopenfilename", ".", "--title", title])) {
+            return res;
+        }
+        if let Ok(res) = run_picker(Command::new("yad").args(["--file", "--title", title])) {
+            return res;
+        }
+        let py = "import sys, tkinter as tk, tkinter.filedialog as fd; r=tk.Tk(); r.withdraw(); print(fd.askopenfilename(title=sys.argv[1]) or '')";
+        run_picker(Command::new("python3").args(["-c", py, title])).ok().flatten()
+    }
+
+    pub fn save_file(title: &str, default_path: &str) -> Option<String> {
+        let mut zenity = Command::new("zenity");
+        zenity.args(["--file-selection", "--save", "--confirm-overwrite", "--title", title]);
+        if !default_path.is_empty() {
+            zenity.args(["--filename", default_path]);
+        }
+        if let Ok(res) = run_picker(&mut zenity) {
+            return res;
+        }
+        let k_start = if default_path.is_empty() { "." } else { default_path };
+        if let Ok(res) = run_picker(Command::new("kdialog").args(["--getsavefilename", k_start, "--title", title])) {
+            return res;
+        }
+        let mut yad = Command::new("yad");
+        yad.args(["--file", "--save", "--confirm-overwrite", "--title", title]);
+        if !default_path.is_empty() {
+            yad.args(["--filename", default_path]);
+        }
+        if let Ok(res) = run_picker(&mut yad) {
+            return res;
+        }
+        let p = Path::new(default_path);
+        let init_dir = p.parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+        let init_file = p.file_name().and_then(|n| n.to_str()).unwrap_or("output");
+        let py = "import sys, tkinter as tk, tkinter.filedialog as fd; r=tk.Tk(); r.withdraw(); print(fd.asksaveasfilename(title=sys.argv[1], initialdir=sys.argv[2] or None, initialfile=sys.argv[3]) or '')";
+        run_picker(Command::new("python3").args(["-c", py, title, &init_dir, init_file])).ok().flatten()
+    }
+
+    pub fn pick_folder(description: &str) -> Option<String> {
+        if let Ok(res) = run_picker(Command::new("zenity").args(["--file-selection", "--directory", "--title", description])) {
+            return res;
+        }
+        if let Ok(res) = run_picker(Command::new("kdialog").args(["--getexistingdirectory", ".", "--title", description])) {
+            return res;
+        }
+        if let Ok(res) = run_picker(Command::new("yad").args(["--file", "--directory", "--title", description])) {
+            return res;
+        }
+        let py = "import sys, tkinter as tk, tkinter.filedialog as fd; r=tk.Tk(); r.withdraw(); print(fd.askdirectory(title=sys.argv[1]) or '')";
+        run_picker(Command::new("python3").args(["-c", py, description])).ok().flatten()
+    }
+
+    pub fn read_clipboard_text() -> Option<String> {
+        if let Ok(res) = run_picker(Command::new("wl-paste").arg("--no-newline")) {
+            if res.is_some() {
+                return res;
+            }
+        }
+        if let Ok(res) = run_picker(Command::new("xclip").args(["-o", "-selection", "clipboard"])) {
+            if res.is_some() {
+                return res;
+            }
+        }
+        run_picker(Command::new("xsel").arg("-ob")).ok().flatten()
+    }
+}
+
+/// Reads plain text from the OS clipboard.
 pub fn read_clipboard_text() -> Option<String> {
-    let script = "Add-Type -AssemblyName System.Windows.Forms; \
-                  $t = [System.Windows.Forms.Clipboard]::GetText(); \
-                  if ($null -ne $t -and $t.Length -gt 0) { \
-                      [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($t)) \
-                  }";
-    run_powershell_dialog(script)
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        return linux_dialog::read_clipboard_text();
+    }
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    {
+        let script = "Add-Type -AssemblyName System.Windows.Forms; \
+                      $t = [System.Windows.Forms.Clipboard]::GetText(); \
+                      if ($null -ne $t -and $t.Length -gt 0) { \
+                          [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($t)) \
+                      }";
+        run_powershell_dialog(script)
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -722,30 +832,24 @@ mod win_dialog {
     }
 }
 
-/// Opens a native Windows file picker dialog without spawning a console or PowerShell process.
+/// Opens a native OS file picker dialog without spawning a console or PowerShell process.
 pub fn pick_file(title: &str, filter: &str) -> Option<String> {
     #[cfg(target_os = "windows")]
     {
         return win_dialog::open_file(title, filter);
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; \
-             $d = New-Object System.Windows.Forms.OpenFileDialog; \
-             $d.Title = '{}'; \
-             $d.Filter = '{}'; \
-             if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ \
-                 [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($d.FileName)) \
-             }}",
-            title.replace('\'', "''"),
-            filter.replace('\'', "''"),
-        );
-        run_powershell_dialog(&script)
+        return linux_dialog::open_file(title, filter);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (title, filter);
+        None
     }
 }
 
-/// Opens a native Windows SaveFileDialog without spawning a console or PowerShell process.
+/// Opens a native OS SaveFileDialog without spawning a console or PowerShell process.
 pub fn pick_save_file(title: &str, default_path: &str, filter: &str) -> Option<String> {
     let p = std::path::Path::new(default_path);
     let init_dir = p
@@ -763,40 +867,37 @@ pub fn pick_save_file(title: &str, default_path: &str, filter: &str) -> Option<S
     {
         return win_dialog::save_file(title, &init_dir, &file_name, filter);
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; \
-             $d = New-Object System.Windows.Forms.SaveFileDialog; \
-             $d.Title = '{}'; \
-             $d.Filter = '{}'; \
-             if ('{}' -ne '') {{ $d.InitialDirectory = '{}'; }} \
-             $d.FileName = '{}'; \
-             if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ \
-                 [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($d.FileName)) \
-             }}",
-            title.replace('\'', "''"),
-            filter.replace('\'', "''"),
-            init_dir.replace('\'', "''"),
-            init_dir.replace('\'', "''"),
-            file_name.replace('\'', "''"),
-        );
-        run_powershell_dialog(&script)
+        let _ = (init_dir, file_name, filter);
+        return linux_dialog::save_file(title, default_path);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (title, init_dir, file_name, filter);
+        None
     }
 }
 
-/// Opens a native Windows folder browser dialog without extra crate dependencies.
+/// Opens a native OS folder browser dialog without extra crate dependencies.
 pub fn pick_folder(description: &str) -> Option<String> {
-    let script = format!(
-        "Add-Type -AssemblyName System.Windows.Forms; \
-         $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
-         $d.Description = '{}'; \
-         if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ \
-             [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($d.SelectedPath)) \
-         }}",
-        description.replace('\'', "''"),
-    );
-    run_powershell_dialog(&script)
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        return linux_dialog::pick_folder(description);
+    }
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    {
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; \
+             $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
+             $d.Description = '{}'; \
+             if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ \
+                 [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($d.SelectedPath)) \
+             }}",
+            description.replace('\'', "''"),
+        );
+        run_powershell_dialog(&script)
+    }
 }
 
 /// Decodes a Base64-encoded UTF-8 string returned by PowerShell UI dialogs.
@@ -867,9 +968,13 @@ pub fn register_settings_callbacks(ui: &AppWindow) {
 
     let ui_handle = ui.as_weak();
     ui.on_browse_ffmpeg(move || {
+        #[cfg(target_os = "windows")]
+        let filter = "Executables (*.exe)|*.exe|All Files (*.*)|*.*";
+        #[cfg(not(target_os = "windows"))]
+        let filter = "All Files (*)|*";
         if let (Some(ui), Some(file)) = (
             ui_handle.upgrade(),
-            pick_file("Select FFmpeg Executable", "Executables (*.exe)|*.exe|All Files (*.*)|*.*"),
+            pick_file("Select FFmpeg Executable", filter),
         ) {
             let mut s = ui.get_settings_config();
             s.ffmpeg_path = file.into();
@@ -879,9 +984,13 @@ pub fn register_settings_callbacks(ui: &AppWindow) {
 
     let ui_handle = ui.as_weak();
     ui.on_browse_ytdlp(move || {
+        #[cfg(target_os = "windows")]
+        let filter = "Executables (*.exe)|*.exe|All Files (*.*)|*.*";
+        #[cfg(not(target_os = "windows"))]
+        let filter = "All Files (*)|*";
         if let (Some(ui), Some(file)) = (
             ui_handle.upgrade(),
-            pick_file("Select YT-DLP Executable", "Executables (*.exe)|*.exe|All Files (*.*)|*.*"),
+            pick_file("Select YT-DLP Executable", filter),
         ) {
             let mut s = ui.get_settings_config();
             s.ytdlp_path = file.into();

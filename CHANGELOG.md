@@ -2,6 +2,19 @@
 
 All notable changes to **Nusa Media Mux (NMX)** are documented in this file.
 
+## [v0.2.0b] - 2026-12-22 (Beta)
+
+### Added
+- **Linux / WSL2 File, Folder & Clipboard Pickers (`src/settings.rs`)**: Added `linux_dialog` (`zenity`, `kdialog`, `yad`, and `python3` `tkinter` fallback for file/folder dialogs; `wl-paste`, `xclip`, and `xsel` for clipboard reading) so Browse and Paste work natively on Linux and WSL2.
+- **YouTube Video Codec Selection (`src/output_youtube.rs`)**: Wired the **Video Encoder** option (`H.264 (x264)`, `VP9`, `AV1`, `H.265 (HEVC)`, `Passthrough / Copy`) in `build_ytdlp_download_args` so `yt-dlp` selects the requested codec (e.g., `bv*[vcodec^=avc1]+ba[ext=m4a]/b[vcodec^=avc1]` for H.264, `-S vcodec:vp9` for VP9, `-S vcodec:av01` for AV1) instead of defaulting to AV1.
+- **Application Exit Logging (`src/main.rs`)**: Added `LogSource::System` log entries in `cleanup_on_exit` (`window close`, `File -> Exit`, `Systray -> Exit`) and after `ui.run()` so application shutdown is visible when `enable_debugging=true`.
+
+### Fixed
+- **CPU-Only / Unsupported GPU Startup Fallback (`src/main.rs`)**: Updated `run_gui()` to automatically fall back to Slint's software renderer (`SLINT_BACKEND=winit-software` via `BackendSelector`) if default OpenGL initialization fails, supporting both GPU-accelerated and CPU-only devices without manual environment variables.
+- **Full Destination Storage Crash Prevention (`src/render.rs`)**: Added `available_disk_bytes()` / `check_destination_storage()` pre-flight checks before starting FFmpeg or YT-DLP, removed panicking `.unwrap()` calls on worker `Mutex` locks, and ensured failed YouTube merges/downloads report **`Fail`** instead of crashing the application when destination storage reaches 0 bytes.
+- **YouTube 4K Resolution Preservation on Codec Fallback (`src/output_youtube.rs`)**: Updated HEVC, AV1, and VP9 format fallbacks to use `bv*+ba/b` instead of `/b` so videos without a native HEVC stream (such as 4K YouTube videos) stay at their original 4K resolution rather than dropping to 480p SD.
+- **Build & Test Cleanup (`src/logviewer.rs`, `src/settings.rs`, `src/windows.rs`, `src/hardware_profile.rs`)**: Resolved leftover Git merge conflict markers and aligned commented `models_for_engine` assertions in `hardware_profile::tests`.
+
 ## [v0.1.2b] - 2026-12-17 (Beta)
 
 ### Fixed

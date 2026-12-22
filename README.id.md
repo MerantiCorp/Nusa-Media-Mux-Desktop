@@ -300,3 +300,9 @@ File executable hasil kompilasi akan berada di `target/release/NusaMediaMux.exe`
 1. Salin `lang/en.json` menjadi `lang/<kode_negara>.json` (misalnya `lang/ja.json`) lalu terjemahkan nilai string-nya.
 2. Daftarkan opsi bahasa baru tersebut di `src/i18n.rs` dan `ui/settings.slint`.
 3. Jalankan `cargo test` untuk memverifikasi parsing JSON dan resolusi kunci bahasa.
+
+---
+
+## Pengakuan AI (AI Acknowledgement)
+
+Kode ini ditulis dengan bantuan AI **Google Antigravity**. Tim pengembang telah melakukan peninjauan dan pengujian secara manual untuk memastikan aplikasi dapat berjalan dengan benar.

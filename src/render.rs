@@ -338,6 +338,72 @@ where
     }
 }
 
+/// Returns available free bytes on the filesystem containing `path` (or its nearest existing ancestor).
+fn available_disk_bytes(path: &Path) -> Option<u64> {
+    let mut probe = path;
+    while !probe.exists() {
+        probe = probe.parent()?;
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetDiskFreeSpaceExW(
+                lp_directory_name: *const u16,
+                lp_free_bytes_available_to_caller: *mut u64,
+                lp_total_number_of_bytes: *mut u64,
+                lp_total_number_of_free_bytes: *mut u64,
+            ) -> i32;
+        }
+        let wide: Vec<u16> = probe
+            .as_os_str()
+            .to_string_lossy()
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut free_avail: u64 = 0;
+        let mut total: u64 = 0;
+        let mut total_free: u64 = 0;
+        let ok = unsafe {
+            GetDiskFreeSpaceExW(wide.as_ptr(), &mut free_avail, &mut total, &mut total_free)
+        };
+        if ok != 0 {
+            return Some(free_avail);
+        }
+        None
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let out = Command::new("df")
+            .arg("-k")
+            .arg(probe)
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let data_line = stdout.lines().nth(1)?;
+        let cols: Vec<&str> = data_line.split_whitespace().collect();
+        let avail_kb: u64 = cols.get(3)?.parse().ok()?;
+        Some(avail_kb.saturating_mul(1024))
+    }
+}
+
+/// Checks whether destination storage is completely full (0 bytes available).
+fn check_destination_storage(dest_path: &str) -> Result<(), String> {
+    if let Some(avail) = available_disk_bytes(Path::new(dest_path)) {
+        if avail == 0 {
+            return Err(format!(
+                "Destination storage is full (0 bytes available) for '{dest_path}'."
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Spawns the sequential Queue worker thread to process `pending` items (YouTube, FFmpeg, and Audio Separation).
 #[allow(clippy::too_many_arguments)]
 pub fn start_queue_worker(
@@ -412,6 +478,10 @@ pub fn start_queue_worker(
                 );
 
                 active_phase.store(PHASE_YTDLP, Ordering::SeqCst);
+                if let Err(storage_err) = check_destination_storage(&final_dest) {
+                    log_store.append(LogSource::YtDlp, &storage_err);
+                    item_error = Some(storage_err);
+                } else {
                 let dl_args = output_youtube::build_ytdlp_download_args(
                     &entry.source_path,
                     &final_dest,
@@ -445,30 +515,30 @@ pub fn start_queue_worker(
                                 None,
                             );
                         } else if let Some(pct) = extract_ytdlp_percent(line) {
-                            let mut guard = last_tick.lock().unwrap();
-                            if guard.elapsed() >= Duration::from_millis(120) {
-                                *guard = Instant::now();
-                                drop(guard);
-                                update_row_and_global_progress(
-                                    &ui_line,
-                                    item_id,
-                                    None,
-                                    pct,
-                                    idx,
-                                    total,
-                                    None,
-                                );
+                            if let Ok(mut guard) = last_tick.lock() {
+                                if guard.elapsed() >= Duration::from_millis(120) {
+                                    *guard = Instant::now();
+                                    drop(guard);
+                                    update_row_and_global_progress(
+                                        &ui_line,
+                                        item_id,
+                                        None,
+                                        pct,
+                                        idx,
+                                        total,
+                                        None,
+                                    );
+                                }
                             }
                         }
                     },
                 );
                 if let Err(e) = res {
-                    if entered_merging.load(Ordering::SeqCst) {
-                        step1_succeeded = true;
-                    }
+                    let _ = entered_merging.load(Ordering::SeqCst);
                     item_error = Some(e);
                 } else {
                     step1_succeeded = true;
+                }
                 }
             }
 
@@ -512,6 +582,10 @@ pub fn start_queue_worker(
                 );
 
                 active_phase.store(PHASE_FFMPEG, Ordering::SeqCst);
+                if let Err(storage_err) = check_destination_storage(&final_dest) {
+                    log_store.append(LogSource::FFmpeg, &storage_err);
+                    item_error = Some(storage_err);
+                } else {
                 let ff_args =
                     output::build_ffmpeg_args(&entry.source_path, &final_dest, &entry.config);
                 let total_dur = Arc::new(Mutex::new(None::<f64>));
@@ -529,25 +603,29 @@ pub fn start_queue_worker(
                     enable_debugging,
                     move |line| {
                         if let Some(d) = extract_ffmpeg_duration(line) {
-                            *dur_c.lock().unwrap() = Some(d);
+                            if let Ok(mut g) = dur_c.lock() {
+                                *g = Some(d);
+                            }
                         }
                         if let Some(t) = extract_ffmpeg_time(line) {
-                            if let Some(d) = *dur_c.lock().unwrap() {
+                            let dur_opt = dur_c.lock().ok().and_then(|g| *g);
+                            if let Some(d) = dur_opt {
                                 if d > 0.0 {
-                                    let mut guard = last_tick.lock().unwrap();
-                                    if guard.elapsed() >= Duration::from_millis(120) {
-                                        *guard = Instant::now();
-                                        drop(guard);
-                                        let pct = (t / d).clamp(0.0, 0.99) as f32;
-                                        update_row_and_global_progress(
-                                            &ui_line,
-                                            item_id,
-                                            None,
-                                            pct,
-                                            idx,
-                                            total,
-                                            None,
-                                        );
+                                    if let Ok(mut guard) = last_tick.lock() {
+                                        if guard.elapsed() >= Duration::from_millis(120) {
+                                            *guard = Instant::now();
+                                            drop(guard);
+                                            let pct = (t / d).clamp(0.0, 0.99) as f32;
+                                            update_row_and_global_progress(
+                                                &ui_line,
+                                                item_id,
+                                                None,
+                                                pct,
+                                                idx,
+                                                total,
+                                                None,
+                                            );
+                                        }
                                     }
                                 }
                             }
@@ -556,6 +634,7 @@ pub fn start_queue_worker(
                 );
                 if let Err(e) = res {
                     item_error = Some(e);
+                }
                 }
             }
 
@@ -566,8 +645,6 @@ pub fn start_queue_worker(
             } else if item_error.is_some() {
                 if step1_succeeded {
                     "Partial Success".to_string()
-                } else if entry.is_youtube {
-                    "Failed".to_string()
                 } else {
                     "Fail".to_string()
                 }
