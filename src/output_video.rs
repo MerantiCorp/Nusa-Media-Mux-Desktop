@@ -44,6 +44,7 @@ pub fn default_video_config(source_path: &str, default_hw: &str) -> OutputEncodi
         photo_quality_mode: "Auto (Follow Source)".into(),
         photo_quality: 80,
         photo_lossless: false,
+        repair_timestamps: false,
     }
 }
 
@@ -426,26 +427,43 @@ pub fn build_video_ffmpeg_args(
     if (cfg.output_format == "mpg" || cfg.output_format == "vob")
         && is_mpeg_standard_encoder(cfg.video_encoder.as_str())
     {
-        let target = if cfg.video_encoder.contains("pal-dvd") {
-            "pal-dvd"
-        } else if cfg.video_encoder.contains("ntsc-svcd") {
-            "ntsc-svcd"
-        } else if cfg.video_encoder.contains("pal-svcd") {
-            "pal-svcd"
-        } else if cfg.video_encoder.contains("ntsc-vcd") {
-            "ntsc-vcd"
-        } else if cfg.video_encoder.contains("pal-vcd") {
-            "pal-vcd"
-        } else {
-            "ntsc-dvd"
-        };
+        let (target, canvas_w, canvas_h, target_w, target_h) =
+            if cfg.video_encoder.contains("pal-dvd") {
+                ("pal-dvd", 768, 576, 720, 576)
+            } else if cfg.video_encoder.contains("ntsc-svcd") {
+                ("ntsc-svcd", 640, 480, 480, 480)
+            } else if cfg.video_encoder.contains("pal-svcd") {
+                ("pal-svcd", 768, 576, 480, 576)
+            } else if cfg.video_encoder.contains("ntsc-vcd") {
+                ("ntsc-vcd", 352, 264, 352, 240)
+            } else if cfg.video_encoder.contains("pal-vcd") {
+                ("pal-vcd", 384, 288, 352, 288)
+            } else {
+                ("ntsc-dvd", 720, 540, 720, 480)
+            };
         args.extend(["-target".to_string(), target.to_string()]);
-        if is_dvd_encoder(cfg.video_encoder.as_str()) {
+        let is_dvd = is_dvd_encoder(cfg.video_encoder.as_str());
+        if is_dvd {
             if cfg.aspect_ratio.contains("16:9") {
                 args.extend(["-aspect".to_string(), "16:9".to_string()]);
             } else if cfg.aspect_ratio == "4:3" {
                 args.extend(["-aspect".to_string(), "4:3".to_string()]);
+                args.extend([
+                    "-vf".to_string(),
+                    format!(
+                        "scale={canvas_w}:{canvas_h}:force_original_aspect_ratio=decrease,pad={canvas_w}:{canvas_h}:(ow-iw)/2:(oh-ih)/2:black,scale={target_w}:{target_h},setdar=4/3"
+                    ),
+                ]);
             }
+        } else {
+            // SVCD and VCD only support 4:3; letterbox/pillarbox on a 4:3 square-pixel canvas first
+            // so non-4:3 sources are not stretched to fill the anamorphic target frame.
+            args.extend([
+                "-vf".to_string(),
+                format!(
+                    "scale={canvas_w}:{canvas_h}:force_original_aspect_ratio=decrease,pad={canvas_w}:{canvas_h}:(ow-iw)/2:(oh-ih)/2:black,scale={target_w}:{target_h},setdar=4/3"
+                ),
+            ]);
         }
         args.push(output.to_string());
         return args;
@@ -542,5 +560,33 @@ mod tests {
         apply_format_compatibility(&mut cfg, "NVIDIA NVENC");
         assert_eq!(cfg.hw_accel.as_str(), "None (Software only)");
         assert_eq!(cfg.color_space.as_str(), "Auto (Follow Source)");
+    }
+
+    #[test]
+    fn mpg_disc_targets_add_4_3_letterbox_filter() {
+        let mut cfg = default_video_config("in.mp4", "None (Software only)");
+        cfg.output_format = "mpg".into();
+
+        // DVD-NTSC 4:3 -> 720x540 square-pixel 4:3 canvas padded, then scaled to 720x480 with DAR 4:3
+        cfg.video_encoder = "DVD-NTSC (ntsc-dvd)".into();
+        cfg.aspect_ratio = "4:3".into();
+        let args = build_video_ffmpeg_args("in.mp4", "out.mpg", &cfg);
+        assert!(args.windows(2).any(|w| w == ["-target", "ntsc-dvd"]));
+        assert!(args.windows(2).any(|w| w == ["-aspect", "4:3"]));
+        assert!(args.contains(&"scale=720:540:force_original_aspect_ratio=decrease,pad=720:540:(ow-iw)/2:(oh-ih)/2:black,scale=720:480,setdar=4/3".to_string()));
+
+        // SVCD-PAL Auto -> 768x576 canvas padded, then scaled to 480x576 with DAR 4:3
+        cfg.video_encoder = "SVCD-PAL (pal-svcd)".into();
+        cfg.aspect_ratio = "Auto".into();
+        let svcd_args = build_video_ffmpeg_args("in.mp4", "out.mpg", &cfg);
+        assert!(svcd_args.windows(2).any(|w| w == ["-target", "pal-svcd"]));
+        assert!(svcd_args.contains(&"scale=768:576:force_original_aspect_ratio=decrease,pad=768:576:(ow-iw)/2:(oh-ih)/2:black,scale=480:576,setdar=4/3".to_string()));
+
+        // DVD-NTSC 16:9 -> keeps -aspect 16:9 without 4:3 letterbox filter
+        cfg.video_encoder = "DVD-NTSC (ntsc-dvd)".into();
+        cfg.aspect_ratio = "Widescreen (16:9)".into();
+        let wide_args = build_video_ffmpeg_args("in.mp4", "out.mpg", &cfg);
+        assert!(wide_args.windows(2).any(|w| w == ["-aspect", "16:9"]));
+        assert!(!wide_args.contains(&"-vf".to_string()));
     }
 }

@@ -26,9 +26,9 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 use crate::output_youtube::YouTubeProbeResult;
 use crate::queue::{add_or_update_queue_entry, compute_destination, ActiveOutputWindow, AppState};
 use crate::{
-    output, output_video, output_youtube, settings, AppWindow, ExifWindow, OutputAudioWindow,
-    OutputEncodingConfig, OutputPhotoWindow, OutputVideoWindow, OutputYouTubeWindow,
-    YouTubeMetadata,
+    output, output_vcd, output_video, output_youtube, settings, AppWindow, ExifWindow,
+    OutputAudioWindow, OutputEncodingConfig, OutputPhotoWindow, OutputVcdWindow,
+    OutputVideoWindow, OutputYouTubeWindow, YouTubeMetadata,
 };
 
 /// Checks whether the configured FFmpeg binary is available; shows the FFmpeg prompt modal if not.
@@ -584,6 +584,267 @@ pub fn open_video_window(
 
     let _ = win.show();
     state.borrow_mut().active_output_window = Some(ActiveOutputWindow::Video(win));
+}
+
+/// Synchronizes compatible Video/Audio encoders and capability flags on [`OutputVcdWindow`].
+pub fn sync_vcd_window_codec_lists(win: &OutputVcdWindow, cfg: &OutputEncodingConfig) {
+    let v_list: Vec<slint::SharedString> =
+        output_video::video_encoders_for_format(cfg.output_format.as_str())
+            .into_iter()
+            .map(Into::into)
+            .collect();
+    let a_list: Vec<slint::SharedString> =
+        output_video::audio_encoders_for_format(cfg.output_format.as_str())
+            .into_iter()
+            .map(Into::into)
+            .collect();
+    win.set_available_video_encoders(ModelRc::new(VecModel::from(v_list)));
+    win.set_available_audio_encoders(ModelRc::new(VecModel::from(a_list)));
+    win.set_hw_accel_supported(output_video::supports_hw_accel(
+        cfg.output_format.as_str(),
+        cfg.video_encoder.as_str(),
+    ));
+    win.set_color_space_supported(output_video::supports_color_space(
+        cfg.output_format.as_str(),
+        cfg.video_encoder.as_str(),
+    ));
+    let is_mpeg_container = cfg.output_format == "mpg" || cfg.output_format == "vob";
+    win.set_dvd_widescreen_supported(
+        is_mpeg_container && output_video::is_dvd_encoder(cfg.video_encoder.as_str()),
+    );
+}
+
+/// Opens the VCD (`.DAT`) M2F2 extraction & output configuration window.
+pub fn open_vcd_window(
+    ui: &AppWindow,
+    state: &Rc<RefCell<AppState>>,
+    mut cfg: OutputEncodingConfig,
+    is_editing: bool,
+) {
+    if !is_editing {
+        state.borrow_mut().editing_id = None;
+    }
+    cfg.stem_vocal_instrument = false;
+    cfg.karaoke_lr_channel = false;
+    let default_hw = state.borrow().default_hw_accel.clone();
+    if cfg.output_format.trim().is_empty() {
+        cfg.output_format = "mpg".into();
+    }
+    output_video::apply_format_compatibility(&mut cfg, &default_hw);
+    if cfg.destination_path.trim().is_empty() {
+        cfg.destination_path = compute_destination(ui, state, &cfg).into();
+    }
+    let Ok(win) = OutputVcdWindow::new() else {
+        return;
+    };
+    crate::i18n::apply_language_to_global(
+        win.global::<crate::Lang>(),
+        ui.get_settings_config().language.as_str(),
+    );
+    sync_vcd_window_codec_lists(&win, &cfg);
+    win.set_config(cfg);
+    win.set_is_editing_queue_item(is_editing);
+
+    {
+        let ui_weak = ui.as_weak();
+        let win_weak = win.as_weak();
+        let state_ref = Rc::clone(state);
+        win.on_media_kind_changed(move |kind| {
+            let (Some(ui), Some(win)) = (ui_weak.upgrade(), win_weak.upgrade()) else {
+                return;
+            };
+            let mut c = win.get_config();
+            if kind == "Audio" {
+                c.output_format = "mp3".into();
+                c.audio_encoder = "MP3".into();
+                c.audio_passthrough = "None".into();
+            } else {
+                let mut defaults =
+                    output_vcd::default_vcd_config(c.source_path.as_str(), "None (Software only)");
+                defaults.destination_path = c.destination_path;
+                defaults.repair_timestamps = c.repair_timestamps;
+                c = defaults;
+                let hw = state_ref.borrow().default_hw_accel.clone();
+                output_video::apply_format_compatibility(&mut c, &hw);
+            }
+            sync_vcd_window_codec_lists(&win, &c);
+            c.destination_path = compute_destination(&ui, &state_ref, &c).into();
+            win.set_config(c);
+        });
+    }
+
+    {
+        let win_weak = win.as_weak();
+        win.on_browse_destination(move || {
+            if let Some(win) = win_weak.upgrade() {
+                let c = win.get_config();
+                let ext = c.output_format.to_string();
+                let filter = format!("{} File (*.{ext})|*.{ext}|All Files (*.*)|*.*", ext.to_uppercase());
+                if let Some(chosen) = settings::pick_save_file(
+                    "Select Destination File",
+                    c.destination_path.as_str(),
+                    &filter,
+                ) {
+                    let mut updated = win.get_config();
+                    updated.destination_path = chosen.into();
+                    win.set_config(updated);
+                }
+            }
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let win_weak = win.as_weak();
+        let state_ref = Rc::clone(state);
+        win.on_format_changed(move |_fmt| {
+            if let (Some(ui), Some(win)) = (ui_weak.upgrade(), win_weak.upgrade()) {
+                let mut c = win.get_config();
+                if c.media_kind == "Video" {
+                    let hw = state_ref.borrow().default_hw_accel.clone();
+                    output_video::apply_format_compatibility(&mut c, &hw);
+                }
+                sync_vcd_window_codec_lists(&win, &c);
+                c.destination_path = compute_destination(&ui, &state_ref, &c).into();
+                win.set_config(c);
+            }
+        });
+    }
+
+    {
+        let win_weak = win.as_weak();
+        let state_ref = Rc::clone(state);
+        win.on_video_encoder_changed(move |_enc| {
+            if let Some(win) = win_weak.upgrade() {
+                let mut c = win.get_config();
+                let hw = state_ref.borrow().default_hw_accel.clone();
+                output_video::apply_format_compatibility(&mut c, &hw);
+                sync_vcd_window_codec_lists(&win, &c);
+                win.set_config(c);
+            }
+        });
+    }
+
+    {
+        let win_weak = win.as_weak();
+        win.on_resolution_changed(move |res| {
+            if let Some(win) = win_weak.upgrade() {
+                let mut c = win.get_config();
+                if let (Some(start), Some(end)) = (res.find('('), res.find(')')) {
+                    if let Some((w, h)) = res[start + 1..end].split_once('x') {
+                        if w.trim().chars().all(|ch| ch.is_ascii_digit())
+                            && h.trim().chars().all(|ch| ch.is_ascii_digit())
+                        {
+                            c.custom_width = w.trim().into();
+                            c.custom_height = h.trim().into();
+                        }
+                    }
+                }
+                win.set_config(c);
+            }
+        });
+    }
+
+    {
+        let win_weak = win.as_weak();
+        win.on_aspect_ratio_changed(move |ar| {
+            if let Some(win) = win_weak.upgrade() {
+                let mut c = win.get_config();
+                c.resolution = output_video::remap_resolution_for_aspect_ratio(
+                    c.resolution.as_str(),
+                    ar.as_str(),
+                )
+                .into();
+                win.set_config(c);
+            }
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let win_weak = win.as_weak();
+        let state_ref = Rc::clone(state);
+        win.on_confirm_add_to_queue(move || {
+            if let (Some(ui), Some(win)) = (ui_weak.upgrade(), win_weak.upgrade()) {
+                let mut cfg = win.get_config();
+                cfg.stem_vocal_instrument = false;
+                cfg.karaoke_lr_channel = false;
+                add_or_update_queue_entry(&ui, &state_ref, cfg, "VCD", String::new(), None);
+                let _ = win.hide();
+                state_ref.borrow_mut().active_output_window = None;
+            }
+        });
+    }
+
+    {
+        let win_weak = win.as_weak();
+        let state_ref = Rc::clone(state);
+        win.on_cancel_output_panel(move || {
+            if let Some(win) = win_weak.upgrade() {
+                let _ = win.hide();
+            }
+            let mut st = state_ref.borrow_mut();
+            st.editing_id = None;
+            st.active_output_window = None;
+        });
+    }
+
+    {
+        let state_ref = Rc::clone(state);
+        win.window().on_close_requested(move || {
+            let mut st = state_ref.borrow_mut();
+            st.editing_id = None;
+            st.active_output_window = None;
+            slint::CloseRequestResponse::HideWindow
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let win_weak = win.as_weak();
+        win.on_browse_wave_file_clicked(move || {
+            if let (Some(ui), Some(win)) = (ui_weak.upgrade(), win_weak.upgrade()) {
+                if let Some(file) = settings::pick_file(
+                    "Select Media File to Inspect L/R Wave",
+                    "Media Files (*.mp4;*.mkv;*.mov;*.mpg;*.dat;*.mp3;*.wav;*.flac;*.aac;*.m4a)|*.mp4;*.mkv;*.mov;*.mpg;*.dat;*.mp3;*.wav;*.flac;*.aac;*.m4a|All Files (*.*)|*.*",
+                ) {
+                    win.set_wave_target_path(file.clone().into());
+                    let ffmpeg_bin = settings::resolve_ffmpeg_bin(&ui.get_settings_config());
+                    let (l, r, s) = run_wave_analysis_for_window(&ffmpeg_bin, &file);
+                    win.set_left_wave(l);
+                    win.set_right_wave(r);
+                    win.set_wave_status(s);
+                }
+            }
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let win_weak = win.as_weak();
+        win.on_analyze_wave_clicked(move || {
+            if let (Some(ui), Some(win)) = (ui_weak.upgrade(), win_weak.upgrade()) {
+                let mut target = win.get_wave_target_path().to_string();
+                if target.trim().is_empty() {
+                    let c = win.get_config();
+                    target = if Path::new(c.destination_path.as_str()).exists() {
+                        c.destination_path.to_string()
+                    } else {
+                        c.source_path.to_string()
+                    };
+                    win.set_wave_target_path(target.clone().into());
+                }
+                let ffmpeg_bin = settings::resolve_ffmpeg_bin(&ui.get_settings_config());
+                let (l, r, s) = run_wave_analysis_for_window(&ffmpeg_bin, &target);
+                win.set_left_wave(l);
+                win.set_right_wave(r);
+                win.set_wave_status(s);
+            }
+        });
+    }
+
+    let _ = win.show();
+    state.borrow_mut().active_output_window = Some(ActiveOutputWindow::Vcd(win));
 }
 
 /// Opens the YouTube output/download configuration window.

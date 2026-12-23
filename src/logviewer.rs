@@ -28,6 +28,7 @@ pub enum LogSource {
     FFmpeg,
     YtDlp,
     Separation,
+    Vcd,
     System,
 }
 
@@ -38,6 +39,7 @@ impl LogSource {
             LogSource::FFmpeg => "FFmpeg",
             LogSource::YtDlp => "YT-DLP",
             LogSource::Separation => "Separation",
+            LogSource::Vcd => "VCD",
             LogSource::System => "System",
         }
     }

@@ -27,7 +27,8 @@ use crate::output;
 use crate::output_youtube::YouTubeProbeResult;
 use crate::{
     AboutWindow, AppWindow, ExifWindow, LogViewerWindow, OutputAudioWindow, OutputEncodingConfig,
-    OutputPhotoWindow, OutputVideoWindow, OutputYouTubeWindow, QueueItem, SelectedMediaInfo,
+    OutputPhotoWindow, OutputVcdWindow, OutputVideoWindow, OutputYouTubeWindow, QueueItem,
+    SelectedMediaInfo,
 };
 
 /// Active phase constants used to determine whether Pause/Resume can suspend the child process.
@@ -35,6 +36,7 @@ pub const PHASE_IDLE: u8 = 0;
 pub const PHASE_FFMPEG: u8 = 1;
 pub const PHASE_YTDLP: u8 = 2;
 pub const PHASE_SEPARATION: u8 = 3;
+pub const PHASE_VCD: u8 = 4;
 
 /// Tracks whichever secondary output configuration window is currently open.
 #[allow(dead_code)]
@@ -42,6 +44,7 @@ pub enum ActiveOutputWindow {
     Photo(OutputPhotoWindow),
     Audio(OutputAudioWindow),
     Video(OutputVideoWindow),
+    Vcd(OutputVcdWindow),
     YouTube(OutputYouTubeWindow),
     Exif(ExifWindow),
 }
@@ -85,6 +88,8 @@ pub struct AppState {
     pub last_youtube_output_dir: Option<String>,
     pub separation_profile: Option<SeparationProfile>,
     pub bypass_sep_warning_once: bool,
+    pub vcd_ignore_all_bad_sectors: Arc<AtomicBool>,
+    pub bad_sector_tx: Arc<Mutex<Option<std::sync::mpsc::Sender<crate::output_vcd::BadSectorAction>>>>,
 }
 
 impl AppState {
@@ -108,6 +113,8 @@ impl AppState {
             last_youtube_output_dir: None,
             separation_profile: None,
             bypass_sep_warning_once: false,
+            vcd_ignore_all_bad_sectors: Arc::new(AtomicBool::new(false)),
+            bad_sector_tx: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -291,6 +298,7 @@ pub fn add_or_update_queue_entry(
                 || entry.status == "Fail"
                 || entry.status == "Failed"
                 || entry.status == "Stopped"
+                || entry.status == "Cancelled"
             {
                 entry.status = "Pending".to_string();
                 entry.progress = 0.0;

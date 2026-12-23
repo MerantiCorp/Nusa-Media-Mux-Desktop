@@ -40,7 +40,7 @@ Perbandingan **Nusa Media Mux (NMX)** dengan alat media populer kategori Open So
 | **Format Video** | ✅ (termasuk MKV, MXF, DVD/MPG) | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
 | **Pengunduh YouTube** | ✅ (GUI + Kualitas & Cookie) | ✅ (Dasar) | ❌ | ❌ | ✅ (via YT-DLP) | ❌ | ✅ (Khusus CLI) | ❌ |
 | **Pemisahan Audio** | ✅ (MDX-Net, MDXC, Demucs, VR + Karaoke L/R) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ (Mandiri) |
-| **Platform** | Desktop (Win), macOS dan Linux segera hadir | Desktop (Win) | Desktop (Win, macOS, Linux) | Desktop (CLI) | Desktop (Win, macOS, Linux) | Web (Self-host / Browser) | Desktop (CLI) | Desktop (Win, macOS, Linux) |
+| **Platform** | Desktop (Win dan Linux), macOS segera hadir | Desktop (Win) | Desktop (Win, macOS, Linux) | Desktop (CLI) | Desktop (Win, macOS, Linux) | Web (Self-host / Browser) | Desktop (CLI) | Desktop (Win, macOS, Linux) |
 | **Antarmuka Ramah Pengguna** | ✅ GUI Native Modern | ✅ | ✅ | ❌ Khusus CLI | ✅ | ✅ Web UI | ❌ Khusus CLI | ✅ |
 
 ### Freeware
@@ -54,7 +54,7 @@ Perbandingan **Nusa Media Mux (NMX)** dengan alat media populer kategori Open So
 | **Format Video** | ✅ | ✅ | ✅ |
 | **Pengunduh YouTube** | ✅ | ❌ | ❌ |
 | **Pemisahan Audio** | ✅ | ❌ | ❌ |
-| **Platform** | Desktop (Win, macOS, Linux) | Desktop (Win) | Desktop (Win) |
+| **Platform** | Desktop (Win dan Linux), macOS segera hadir | Desktop (Win) | Desktop (Win) |
 | **Antarmuka Ramah Pengguna** | ✅ GUI Native Modern | ⚠️ UI Padat / Lawas | ✅ |
 
 ### Shareware / Berbayar
@@ -68,7 +68,7 @@ Perbandingan **Nusa Media Mux (NMX)** dengan alat media populer kategori Open So
 | **Format Video** | ✅ | ✅ | ✅ | ✅ | ❌ |
 | **Pengunduh YouTube** | ✅ | ✅ | ✅ | ❌ | ❌ |
 | **Pemisahan Audio** | ✅ (GPU/CPU Lokal + Remote) | ✅ (AI Dasar) | ❌ | ❌ | ✅ (Cloud / Batas File) |
-| **Platform** | Desktop (Win, macOS, Linux) | Desktop (Win, macOS) | Desktop (Win, macOS) | Desktop (Win, macOS) | Web (Browser) |
+| **Platform** | Desktop (Win dan Linux), macOS segera hadir | Desktop (Win, macOS) | Desktop (Win, macOS) | Desktop (Win, macOS) | Web (Browser) |
 | **Antarmuka Ramah Pengguna** | ✅ GUI Native Modern | ✅ | ✅ | ✅ | ✅ Web UI |
 
 ---
@@ -138,6 +138,32 @@ Secara bawaan, **FFmpeg Source Mode** dan **YT-DLP Source Mode** pada **Settings
     brew install yt-dlp
     ```
   - Atau unduh dari [github.com/yt-dlp/yt-dlp/releases](https://github.com/yt-dlp/yt-dlp/releases).
+
+#### Menginstal Zenity (Dialog File & Folder di Linux / UNIX / BSD)
+Pada **Linux** (host asli, VM, maupun WSL2) dan **BSD**, Nusa Media Mux menggunakan **`zenity`** secara bawaan untuk dialog **Browse** file/folder (dengan fallback otomatis ke `kdialog`, `yad`, atau `python3` `tkinter`). Sebagian distro desktop sudah menyertakan `zenity`, namun instalasi minimal/server/VM/BSD mungkin perlu menginstalnya secara manual:
+- **Turunan Debian / Ubuntu** (Ubuntu, Debian, Linux Mint, Pop!_OS, Kali, dll.):
+  ```bash
+  sudo apt update && sudo apt install -y zenity
+  ```
+- **Turunan RHEL** (Fedora, RHEL, AlmaLinux, Rocky Linux, CentOS Stream):
+  ```bash
+  sudo dnf install -y zenity
+  # Atau pada RHEL/CentOS versi lama:
+  sudo yum install -y zenity
+  ```
+- **Distro Linux lainnya**:
+  - **Arch Linux / Manjaro / EndeavourOS**: `sudo pacman -S zenity`
+  - **openSUSE**: `sudo zypper install zenity`
+  - **Alpine Linux**: `sudo apk add zenity`
+  - **Void Linux**: `sudo xbps-install -S zenity`
+  - **Gentoo**: `sudo emerge gnome-extra/zenity`
+  - **NixOS**: `nix-env -iA nixpkgs.zenity` *(atau tambahkan `pkgs.zenity` ke `environment.systemPackages`)*
+- **UNIX / Turunan BSD**:
+  - **FreeBSD / DragonFly BSD**: `sudo pkg install zenity`
+  - **OpenBSD**: `doas pkg_add zenity`
+  - **NetBSD**: `sudo pkgin install zenity`
+
+*(Fallback opsional jika tidak memakai `zenity`: instal `kdialog` untuk KDE, `yad`, atau `python3-tk` untuk dialog Tkinter. Untuk fitur **Paste** clipboard di Linux/BSD, instal `wl-clipboard` di Wayland atau `xclip`/`xsel` di X11.)*
 
 ### 3. Opsional: Pemisahan Audio (Karaoke / Stem Separation)
 Nusa Media Mux mendukung dua mode **Audio Separation Machine** di **Settings -> Vocal Remover / Stem Separation Engine**:

@@ -48,6 +48,7 @@ pub fn default_photo_config(source_path: &str, default_hw: &str) -> OutputEncodi
         photo_quality_mode: "Auto (Follow Source)".into(),
         photo_quality: 80,
         photo_lossless: false,
+        repair_timestamps: false,
     }
 }
 

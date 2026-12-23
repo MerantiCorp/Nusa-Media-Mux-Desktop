@@ -136,6 +136,7 @@ pub fn apply_language_to_global(g: Lang<'_>, lang_setting: &str) {
     g.set_add_photo(s("add.photo"));
     g.set_add_audio(s("add.audio"));
     g.set_add_video(s("add.video"));
+    g.set_vcd_files(s("add.vcd-files"));
     g.set_clear_all(s("clear.all"));
     g.set_clear_done(s("clear.done"));
     g.set_file(s("file"));
@@ -300,6 +301,10 @@ pub fn apply_language_to_global(g: Lang<'_>, lang_setting: &str) {
     g.set_out_video_window_edit_title(s("output.video-window-edit-title"));
     g.set_out_video_heading(s("output.video-heading"));
     g.set_out_video_edit_heading(s("output.video-edit-heading"));
+    g.set_out_vcd_window_title(s("output.vcd-window-title"));
+    g.set_out_vcd_window_edit_title(s("output.vcd-window-edit-title"));
+    g.set_out_vcd_heading(s("output.vcd-heading"));
+    g.set_out_vcd_edit_heading(s("output.vcd-edit-heading"));
     g.set_out_yt_window_title(s("output.yt-window-title"));
     g.set_out_yt_window_edit_title(s("output.yt-window-edit-title"));
     g.set_out_yt_heading(s("output.yt-heading"));
@@ -318,6 +323,7 @@ pub fn apply_language_to_global(g: Lang<'_>, lang_setting: &str) {
     g.set_out_audio_encoding(s("output.audio-encoding"));
     g.set_out_hw_accel(s("output.hw-accel"));
     g.set_out_fps_framerate(s("output.fps-framerate"));
+    g.set_repair_timestamps(s("output.repair-timestamps"));
     g.set_out_video_bitrate_kbps(s("output.video-bitrate-kbps"));
     g.set_out_audio_bitrate_kbps(s("output.audio-bitrate-kbps"));
     g.set_out_auto(s("output.auto"));

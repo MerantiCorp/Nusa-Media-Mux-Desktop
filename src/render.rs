@@ -27,9 +27,9 @@ use std::time::{Duration, Instant};
 use crate::audio_separation::{run_separation_pipeline, SeparationRunContext};
 use crate::logviewer::{LogSource, LogStore};
 use crate::queue::{
-    update_row_and_global_progress, QueueEntry, PHASE_FFMPEG, PHASE_IDLE, PHASE_YTDLP,
+    update_row_and_global_progress, QueueEntry, PHASE_FFMPEG, PHASE_IDLE, PHASE_VCD, PHASE_YTDLP,
 };
-use crate::{output, output_youtube, settings, AppSettingsConfig, AppWindow};
+use crate::{output, output_vcd, output_youtube, settings, AppSettingsConfig, AppWindow};
 
 /// Suspends or resumes a Windows process by PID using `ntdll.dll` (`NtSuspendProcess` / `NtResumeProcess`).
 #[cfg(target_os = "windows")]
@@ -423,6 +423,8 @@ pub fn start_queue_worker(
     pause_flag: Arc<AtomicBool>,
     active_phase: Arc<AtomicU8>,
     active_pid: Arc<AtomicU32>,
+    vcd_ignore_all: Arc<AtomicBool>,
+    bad_sector_tx_slot: Arc<Mutex<Option<std::sync::mpsc::Sender<output_vcd::BadSectorAction>>>>,
     log_store: LogStore,
 ) {
     let total = pending.len();
@@ -445,9 +447,178 @@ pub fn start_queue_worker(
             let filename = entry.filename.clone();
             let mut final_dest = entry.output_path.clone();
             let mut item_error: Option<String> = None;
+            let mut item_cancelled = false;
             let mut step1_succeeded = false;
 
-            if entry.is_youtube {
+            if entry.origin_kind == "VCD" {
+                if let Err(storage_err) = check_destination_storage(&final_dest) {
+                    log_store.append(LogSource::Vcd, &storage_err);
+                    item_error = Some(storage_err);
+                } else {
+                    let post_step = output_vcd::post_extraction_step(&entry.config);
+                    let use_temp = post_step != output_vcd::VcdPostStep::None;
+                    let extract_dest = if use_temp {
+                        output_vcd::temp_mpg_path_for(&final_dest)
+                    } else {
+                        PathBuf::from(&final_dest)
+                    };
+
+                    active_phase.store(PHASE_VCD, Ordering::SeqCst);
+                    update_row_and_global_progress(
+                        &ui_weak,
+                        item_id,
+                        Some("Extracting"),
+                        0.0,
+                        idx,
+                        total,
+                        None,
+                    );
+
+                    let ui_prog = ui_weak.clone();
+                    let ui_bs = ui_weak.clone();
+                    let tx_slot_c = Arc::clone(&bad_sector_tx_slot);
+                    let bs_filename = filename.clone();
+
+                    let extract_res = output_vcd::extract_m2f2_mpeg(
+                        Path::new(&entry.source_path),
+                        &extract_dest,
+                        &stop_flag,
+                        &vcd_ignore_all,
+                        &log_store,
+                        move |pct| {
+                            update_row_and_global_progress(
+                                &ui_prog,
+                                item_id,
+                                None,
+                                pct,
+                                idx,
+                                total,
+                                None,
+                            );
+                        },
+                        move |sector_idx, byte_offset, err_msg| {
+                            let (tx, rx) = std::sync::mpsc::channel();
+                            if let Ok(mut guard) = tx_slot_c.lock() {
+                                *guard = Some(tx);
+                            }
+                            let msg = format!(
+                                "File: {bs_filename}\nSector: {sector_idx} (byte offset {byte_offset})\nDetail: {err_msg}"
+                            );
+                            let ui_c = ui_bs.clone();
+                            let _ = slint::invoke_from_event_loop(move || {
+                                if let Some(ui) = ui_c.upgrade() {
+                                    ui.set_bad_sector_message(msg.into());
+                                    ui.set_show_bad_sector_dialog(true);
+                                }
+                            });
+                            rx.recv().unwrap_or(output_vcd::BadSectorAction::Cancel)
+                        },
+                    );
+
+                    match extract_res {
+                        Err(output_vcd::ExtractError::Cancelled) => {
+                            item_cancelled = true;
+                            if use_temp {
+                                output_vcd::remove_temp_file(&extract_dest, &log_store);
+                            }
+                        }
+                        Err(output_vcd::ExtractError::Io(e)) => {
+                            item_error = Some(e);
+                            if use_temp {
+                                output_vcd::remove_temp_file(&extract_dest, &log_store);
+                            }
+                        }
+                        Ok(_) => {
+                            if post_step != output_vcd::VcdPostStep::None {
+                                let tmp_str = extract_dest.to_string_lossy().into_owned();
+                                let (ff_status, ff_args) =
+                                    if post_step == output_vcd::VcdPostStep::Remux {
+                                        (
+                                            "Remuxing",
+                                            output_vcd::build_vcd_remux_args(
+                                                &tmp_str,
+                                                &final_dest,
+                                            ),
+                                        )
+                                    } else {
+                                        (
+                                            "Converting",
+                                            output::build_ffmpeg_args(
+                                                &tmp_str,
+                                                &final_dest,
+                                                &entry.config,
+                                            ),
+                                        )
+                                    };
+
+                                active_phase.store(PHASE_FFMPEG, Ordering::SeqCst);
+                                update_row_and_global_progress(
+                                    &ui_weak,
+                                    item_id,
+                                    Some(ff_status),
+                                    0.0,
+                                    idx,
+                                    total,
+                                    None,
+                                );
+
+                                let total_dur = Arc::new(Mutex::new(None::<f64>));
+                                let dur_c = Arc::clone(&total_dur);
+                                let last_tick =
+                                    Arc::new(Mutex::new(Instant::now() - Duration::from_secs(1)));
+                                let ui_line = ui_weak.clone();
+
+                                let ff_res = run_logged_process(
+                                    &ffmpeg_bin,
+                                    &ff_args,
+                                    LogSource::FFmpeg,
+                                    &log_store,
+                                    &stop_flag,
+                                    &active_pid,
+                                    enable_debugging,
+                                    move |line| {
+                                        if let Some(d) = extract_ffmpeg_duration(line) {
+                                            if let Ok(mut g) = dur_c.lock() {
+                                                *g = Some(d);
+                                            }
+                                        }
+                                        if let Some(t) = extract_ffmpeg_time(line) {
+                                            let dur_opt = dur_c.lock().ok().and_then(|g| *g);
+                                            if let Some(d) = dur_opt {
+                                                if d > 0.0 {
+                                                    if let Ok(mut guard) = last_tick.lock() {
+                                                        if guard.elapsed()
+                                                            >= Duration::from_millis(120)
+                                                        {
+                                                            *guard = Instant::now();
+                                                            drop(guard);
+                                                            let pct =
+                                                                (t / d).clamp(0.0, 0.99) as f32;
+                                                            update_row_and_global_progress(
+                                                                &ui_line,
+                                                                item_id,
+                                                                None,
+                                                                pct,
+                                                                idx,
+                                                                total,
+                                                                None,
+                                                            );
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                );
+                                if let Err(e) = ff_res {
+                                    item_error = Some(e);
+                                }
+                                output_vcd::remove_temp_file(&extract_dest, &log_store);
+                            }
+                        }
+                    }
+                }
+            } else if entry.is_youtube {
                 update_row_and_global_progress(
                     &ui_weak,
                     item_id,
@@ -570,7 +741,7 @@ pub fn start_queue_worker(
                     log_store: &log_store,
                 };
                 run_separation_pipeline(&sep_ctx, &mut item_error, &mut step1_succeeded);
-            } else if !entry.is_youtube {
+            } else if !entry.is_youtube && entry.origin_kind != "VCD" {
                 update_row_and_global_progress(
                     &ui_weak,
                     item_id,
@@ -640,7 +811,9 @@ pub fn start_queue_worker(
 
             active_phase.store(PHASE_IDLE, Ordering::SeqCst);
 
-            let final_item_status = if stop_flag.load(Ordering::SeqCst) {
+            let final_item_status = if item_cancelled {
+                "Cancelled".to_string()
+            } else if stop_flag.load(Ordering::SeqCst) {
                 "Stopped".to_string()
             } else if item_error.is_some() {
                 if step1_succeeded {

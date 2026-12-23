@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Nusa Media Mux
+GenericName=Media Converter & Audio Separator
+Comment=Cross-platform Media Converter & Audio Separator
+Exec=NusaMediaMux
+Icon=NusaMediaMux
+Categories=AudioVideo;Audio;Video;Utility;
+Terminal=false
+StartupWMClass=NusaMediaMux
+X-GNOME-UsesNotifications=false
+X-Developer=PT. Meranti Corporation
+X-AppVersion=0.2.0-b

@@ -36,6 +36,7 @@ mod mcp;
 mod output;
 mod output_audio;
 mod output_photo;
+mod output_vcd;
 mod output_video;
 mod output_youtube;
 mod queue;
@@ -61,8 +62,8 @@ use queue::{
 use render::{open_folder_in_os, open_path_in_os, suspend_or_resume_pid};
 use slint::ComponentHandle;
 use windows::{
-    ensure_ffmpeg_ready, open_audio_window, open_photo_window, open_video_window,
-    open_youtube_window,
+    ensure_ffmpeg_ready, open_audio_window, open_photo_window, open_vcd_window,
+    open_video_window, open_youtube_window,
 };
 
 slint::include_modules!();
@@ -737,6 +738,48 @@ fn run_gui() -> Result<(), String> {
         });
     }
 
+    // File -> Add Sources -> VCD files (.DAT)
+    {
+        let ui_handle = ui.as_weak();
+        let state_ref = Rc::clone(&state);
+        ui.on_add_vcd_clicked(move || {
+            let Some(ui) = ui_handle.upgrade() else { return };
+            #[cfg(target_os = "windows")]
+            let filter = "VCD Files (*.dat;*.DAT)|*.dat;*.DAT|All Files (*.*)|*.*";
+            #[cfg(not(target_os = "windows"))]
+            let filter = "VCD Files (*.dat;*.DAT)|*.dat;*.DAT|All Files (*)|*";
+            if let Some(file) = settings::pick_file("Add VCD Source (.DAT)", filter) {
+                let hw = state_ref.borrow().default_hw_accel.clone();
+                let cfg = output_vcd::default_vcd_config(&file, &hw);
+                open_vcd_window(&ui, &state_ref, cfg, false);
+            }
+        });
+    }
+
+    // VCD Bad Sector Detected modal response
+    {
+        let state_ref = Rc::clone(&state);
+        ui.on_bad_sector_action(move |action| {
+            let decision = match action.as_str() {
+                "retry" => output_vcd::BadSectorAction::Retry,
+                "ignore" => output_vcd::BadSectorAction::Ignore,
+                "ignore_all" => {
+                    state_ref
+                        .borrow()
+                        .vcd_ignore_all_bad_sectors
+                        .store(true, Ordering::SeqCst);
+                    output_vcd::BadSectorAction::IgnoreAll
+                }
+                _ => output_vcd::BadSectorAction::Cancel,
+            };
+            if let Ok(mut slot) = state_ref.borrow().bad_sector_tx.lock() {
+                if let Some(tx) = slot.take() {
+                    let _ = tx.send(decision);
+                }
+            }
+        });
+    }
+
     // File -> Add from YouTube (Next -> validate via yt-dlp -F -j)
     {
         let ui_handle = ui.as_weak();
@@ -894,6 +937,7 @@ fn run_gui() -> Result<(), String> {
                 match origin_kind.as_str() {
                     "Photo" => open_photo_window(&ui, &state_ref, cfg, true),
                     "Audio" => open_audio_window(&ui, &state_ref, cfg, true),
+                    "VCD" => open_vcd_window(&ui, &state_ref, cfg, true),
                     "YouTube" => {
                         if let Some(probe) = yt_probe {
                             open_youtube_window(&ui, &state_ref, probe, cfg, yt_quality, true);
@@ -914,7 +958,8 @@ fn run_gui() -> Result<(), String> {
                 let is_finished = entry.status == "Done"
                     || entry.status == "Fail"
                     || entry.status == "Failed"
-                    || entry.status == "Stopped";
+                    || entry.status == "Stopped"
+                    || entry.status == "Cancelled";
                 if entry.skipped || is_finished {
                     entry.skipped = false;
                     entry.status = "Pending".to_string();
@@ -1125,13 +1170,15 @@ fn run_gui() -> Result<(), String> {
             let separation_segment_size = settings_cfg.separation_segment_size.max(1);
             let audio_sep_path = settings_cfg.audio_separator_path.to_string();
 
-            let (stop_flag, pause_flag, active_phase, active_pid, log_store) = {
+            let (stop_flag, pause_flag, active_phase, active_pid, vcd_ignore_all, bad_sector_tx_slot, log_store) = {
                 let st = state_ref.borrow();
                 (
                     std::sync::Arc::clone(&st.stop_flag),
                     std::sync::Arc::clone(&st.pause_flag),
                     std::sync::Arc::clone(&st.active_phase),
                     std::sync::Arc::clone(&st.active_pid),
+                    std::sync::Arc::clone(&st.vcd_ignore_all_bad_sectors),
+                    std::sync::Arc::clone(&st.bad_sector_tx),
                     st.log_store.clone(),
                 )
             };
@@ -1167,6 +1214,8 @@ fn run_gui() -> Result<(), String> {
                 pause_flag,
                 active_phase,
                 active_pid,
+                vcd_ignore_all,
+                bad_sector_tx_slot,
                 log_store,
             );
         });
@@ -1256,6 +1305,7 @@ fn run_gui() -> Result<(), String> {
                     ActiveOutputWindow::Photo(w) => { let _ = w.hide(); }
                     ActiveOutputWindow::Audio(w) => { let _ = w.hide(); }
                     ActiveOutputWindow::Video(w) => { let _ = w.hide(); }
+                    ActiveOutputWindow::Vcd(w) => { let _ = w.hide(); }
                     ActiveOutputWindow::YouTube(w) => { let _ = w.hide(); }
                     ActiveOutputWindow::Exif(w) => { let _ = w.hide(); }
                 }

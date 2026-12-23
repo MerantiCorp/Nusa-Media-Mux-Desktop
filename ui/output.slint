@@ -40,6 +40,8 @@ export struct OutputEncodingConfig {
     photo_quality_mode: string,  // "Auto (Follow Source)", "Custom"
     photo_quality: int,          // 0-100 for webp, 1-5 for non-webp
     photo_lossless: bool,
+    // VCD-specific field
+    repair_timestamps: bool,
 }
 
 export component DarkCheckBox inherits HorizontalBox {

@@ -5,7 +5,8 @@
     "from-youtube": "Add from YouTube",
     "photo": "Photo...",
     "audio": "Audio...",
-    "video": "Video..."
+    "video": "Video...",
+    "vcd-files": "VCD files"
   },
   "clear": {
     "all": "Clear All",
@@ -181,6 +182,10 @@
     "video-window-edit-title": "Edit Video Output Formats & Encoding",
     "video-heading": "Video Output & Encoding",
     "video-edit-heading": "Edit Video Output & Encoding",
+    "vcd-window-title": "VCD Output Formats & M2F2 Extraction",
+    "vcd-window-edit-title": "Edit VCD Output Formats",
+    "vcd-heading": "VCD (.DAT) Extraction & Output",
+    "vcd-edit-heading": "Edit VCD (.DAT) Extraction & Output",
     "yt-window-title": "YouTube Output & Download Configuration",
     "yt-window-edit-title": "Edit YouTube Output",
     "yt-heading": "YouTube Download & Output",
@@ -199,6 +204,7 @@
     "audio-encoding": "Audio Encoding",
     "hw-accel": "Hardware Accel:",
     "fps-framerate": "FPS (Framerate):",
+    "repair-timestamps": "Repair Timestamps",
     "video-bitrate-kbps": "Video Bitrate (Kbps):",
     "audio-bitrate-kbps": "Audio Bitrate (Kbps):",
     "auto": "Auto",

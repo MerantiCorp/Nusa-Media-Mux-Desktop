@@ -5,7 +5,8 @@
     "from-youtube": "Tambah dari YouTube",
     "photo": "Foto...",
     "audio": "Audio...",
-    "video": "Video..."
+    "video": "Video...",
+    "vcd-files": "Berkas VCD"
   },
   "clear": {
     "all": "Hapus Semua",
@@ -181,6 +182,10 @@
     "video-window-edit-title": "Edit Format & Encoding Output Video",
     "video-heading": "Output & Encoding Video",
     "video-edit-heading": "Edit Output & Encoding Video",
+    "vcd-window-title": "Format Output VCD & Ekstraksi M2F2",
+    "vcd-window-edit-title": "Edit Format Output VCD",
+    "vcd-heading": "Ekstraksi & Output VCD (.DAT)",
+    "vcd-edit-heading": "Edit Ekstraksi & Output VCD (.DAT)",
     "yt-window-title": "Konfigurasi Unduhan & Output YouTube",
     "yt-window-edit-title": "Edit Output YouTube",
     "yt-heading": "Unduhan & Output YouTube",
@@ -199,6 +204,7 @@
     "audio-encoding": "Encoding Audio",
     "hw-accel": "Akselerasi Perangkat Keras:",
     "fps-framerate": "FPS (Framerate):",
+    "repair-timestamps": "Perbaikan Stempel Waktu",
     "video-bitrate-kbps": "Bitrate Video (Kbps):",
     "audio-bitrate-kbps": "Bitrate Audio (Kbps):",
     "auto": "Otomatis",

@@ -2,7 +2,16 @@
 name = "nusa-media-mux"
 version = "0.2.0-b"
 edition = "2024"
+description = "Nusa Media Mux - Cross-platform Media Converter & Audio Separator"
+authors = ["PT. Meranti Corporation"]
 build = "build.rs"
+
+[package.metadata.winresource]
+CompanyName = "PT. Meranti Corporation"
+ProductName = "Nusa Media Mux"
+FileDescription = "Nusa Media Mux Desktop Application"
+LegalCopyright = "Copyright © 2026 PT. Meranti Corporation & Arstend"
+OriginalFilename = "NusaMediaMux.exe"
 
 [[bin]]
 name = "NusaMediaMux"
@@ -15,6 +24,7 @@ chrono = "0.4"
 
 [build-dependencies]
 slint-build = "1.8"
+winresource = "0.1"
 
 # Native Binary Optimization Configuration (Minimal Size & Maximum Performance)
 # Konfigurasi Optimasi Native Binary (Ukuran Minimal & Performa Maksimal)

@@ -97,6 +97,7 @@ pub fn default_youtube_config(url: &str, title: &str, app_settings: &AppSettings
         photo_quality_mode: "Auto (Follow Source)".into(),
         photo_quality: 80,
         photo_lossless: false,
+        repair_timestamps: false,
     };
     cfg.destination_path = resolve_youtube_destination(title, "mp4", app_settings, &[]).into();
     cfg

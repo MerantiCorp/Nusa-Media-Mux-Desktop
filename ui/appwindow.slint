@@ -20,6 +20,7 @@ import { OutputEncodingConfig } from "output.slint";
 import { OutputPhotoWindow } from "output_photo.slint";
 import { OutputAudioWindow } from "output_audio.slint";
 import { OutputVideoWindow } from "output_video.slint";
+import { OutputVcdWindow } from "output_vcd.slint";
 import { OutputYouTubeWindow } from "output_youtube.slint";
 import { LogViewerWindow } from "logviewer.slint";
 import { AboutWindow } from "about.slint";
@@ -28,7 +29,7 @@ import { AppInfo } from "config.slint";
 import { Lang } from "lang.slint";
 import { AppSettingsConfig, SettingsPanel } from "settings.slint";
 
-export { OutputPhotoWindow, OutputAudioWindow, OutputVideoWindow, OutputYouTubeWindow, LogViewerWindow, AboutWindow, ExifWindow, AppInfo, Lang }
+export { OutputPhotoWindow, OutputAudioWindow, OutputVideoWindow, OutputVcdWindow, OutputYouTubeWindow, LogViewerWindow, AboutWindow, ExifWindow, AppInfo, Lang }
 
 export struct QueueItem {
     id: int,
@@ -36,7 +37,7 @@ export struct QueueItem {
     source_path: string,
     output_path: string,
     preset: string,
-    status: string, // "Pending", "Checking", "Downloading", "Merging", "Processing", "Done", "Partial Success", "Fail", "Failed", "Paused", "Skipped", "Stopped"
+    status: string, // "Pending", "Checking", "Downloading", "Merging", "Extracting", "Remuxing", "Converting", "Processing", "Done", "Partial Success", "Fail", "Failed", "Cancelled", "Paused", "Skipped", "Stopped"
     skipped: bool,
     is_youtube: bool,
     progress: float,
@@ -231,6 +232,8 @@ export component AppWindow inherits Window {
     in-out property <string> error_dialog_detail: "";
     in-out property <bool> show_separation_warning_dialog: false;
     in-out property <string> separation_warning_text: "";
+    in-out property <bool> show_bad_sector_dialog: false;
+    in-out property <string> bad_sector_message: "";
     in-out property <string> recommended_model_label: "Fast (Low VRAM) - UVR-MDX-NET-Inst_HQ_3.onnx";
     in-out property <int> recommended_segment_size: 128;
 
@@ -315,6 +318,7 @@ export component AppWindow inherits Window {
     callback add_photo_clicked();
     callback add_audio_clicked();
     callback add_video_clicked();
+    callback add_vcd_clicked();
     callback open_youtube_dialog_clicked();
     callback paste_youtube_url_clicked();
     callback prompt_browse_ffmpeg();
@@ -331,6 +335,7 @@ export component AppWindow inherits Window {
     callback start_encode_clicked();
     callback separation_warning_use_suggestion();
     callback separation_warning_continue();
+    callback bad_sector_action(string);
     callback vocal_remover_toggled(bool);
     callback separation_mode_changed(string);
     callback pause_encode_clicked();
@@ -658,7 +663,7 @@ export component AppWindow inherits Window {
                                 }
 
                                 for item in root.queue_items : row := Rectangle {
-                                    property <bool> is_finished: item.status == "Done" || item.status == "Partial Success" || item.status == "Fail" || item.status == "Failed" || item.status == "Stopped";
+                                    property <bool> is_finished: item.status == "Done" || item.status == "Partial Success" || item.status == "Fail" || item.status == "Failed" || item.status == "Stopped" || item.status == "Cancelled";
                                     property <bool> lock_actions: root.is_encoding && !self.is_finished;
 
                                     min-height: 44px;
@@ -858,13 +863,13 @@ export component AppWindow inherits Window {
                                                     alignment: start;
 
                                                     Text {
-                                                        text: (item.status == "Processing" || item.status == "Downloading" || item.status == "Merging" || item.status == "Demuxing" || item.status == "Separating audio" || item.status == "Muxing" || item.status == "Remuxing") ?
+                                                        text: (item.status == "Processing" || item.status == "Downloading" || item.status == "Merging" || item.status == "Extracting" || item.status == "Converting" || item.status == "Demuxing" || item.status == "Separating audio" || item.status == "Muxing" || item.status == "Remuxing") ?
                                                             (item.status + " " + Math.round(item.progress * 100) + "%") :
                                                             item.status;
                                                         color: item.status == "Done" ? #3fb950 :
                                                                (item.status == "Partial Success" ? #eab308 :
-                                                               ((item.status == "Processing" || item.status == "Downloading" || item.status == "Merging" || item.status == "Checking" || item.status == "Demuxing" || item.status == "Separating audio" || item.status == "Muxing" || item.status == "Remuxing") ? #58a6ff :
-                                                               ((item.status == "Fail" || item.status == "Failed") ? #f85149 :
+                                                               ((item.status == "Processing" || item.status == "Downloading" || item.status == "Merging" || item.status == "Extracting" || item.status == "Converting" || item.status == "Checking" || item.status == "Demuxing" || item.status == "Separating audio" || item.status == "Muxing" || item.status == "Remuxing") ? #58a6ff :
+                                                               ((item.status == "Fail" || item.status == "Failed" || item.status == "Cancelled") ? #f85149 :
                                                                (item.skipped ? #d29922 : #ffffff))));
                                                         font-size: 11px;
                                                         font-weight: 600;
@@ -904,7 +909,7 @@ export component AppWindow inherits Window {
                                                         }
                                                     }
                                                 }
-                                                if (item.status == "Processing" || item.status == "Downloading" || item.status == "Merging" || item.status == "Demuxing" || item.status == "Separating audio" || item.status == "Muxing" || item.status == "Remuxing") : ProgressIndicator {
+                                                if (item.status == "Processing" || item.status == "Downloading" || item.status == "Merging" || item.status == "Extracting" || item.status == "Converting" || item.status == "Demuxing" || item.status == "Separating audio" || item.status == "Muxing" || item.status == "Remuxing") : ProgressIndicator {
                                                     height: 6px;
                                                     progress: item.progress;
                                                 }
@@ -1341,7 +1346,7 @@ export component AppWindow inherits Window {
         x: 12px;
         y: 74px;
         width: 150px;
-        height: 96px;
+        height: 128px;
         background: #252932;
         border-width: 1px;
         border-color: #3d4452;
@@ -1368,6 +1373,13 @@ export component AppWindow inherits Window {
                 clicked => {
                     root.open_menu = "";
                     root.add_video_clicked();
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.vcd_files;
+                clicked => {
+                    root.open_menu = "";
+                    root.add_vcd_clicked();
                 }
             }
         }
@@ -1453,12 +1465,12 @@ export component AppWindow inherits Window {
         }
     }
 
-    // File -> Add Sources Submenu (Photo, Audio, Video)
+    // File -> Add Sources Submenu (Photo, Audio, Video, VCD files)
     if root.open_menu == "file_add_sources" : Rectangle {
         x: 198px;
         y: 36px;
         width: 140px;
-        height: 96px;
+        height: 128px;
         background: #252932;
         border-width: 1px;
         border-color: #3d4452;
@@ -1485,6 +1497,13 @@ export component AppWindow inherits Window {
                 clicked => {
                     root.open_menu = "";
                     root.add_video_clicked();
+                }
+            }
+            MenuDropdownItem {
+                label: Lang.vcd_files;
+                clicked => {
+                    root.open_menu = "";
+                    root.add_vcd_clicked();
                 }
             }
         }
@@ -1948,6 +1967,129 @@ export component AppWindow inherits Window {
                             clicked => {
                                 root.show_separation_warning_dialog = false;
                                 root.separation_warning_continue();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // VCD Bad Sector Detected Modal
+    if root.show_bad_sector_dialog : Rectangle {
+        background: #00000099;
+        TouchArea { }
+        Rectangle {
+            width: 560px;
+            height: 220px;
+            background: #21252b;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: #f85149;
+            VerticalBox {
+                padding: 16px;
+                spacing: 12px;
+                Text {
+                    text: "Bad Sector Detected";
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: #f85149;
+                }
+                Text {
+                    text: root.bad_sector_message;
+                    color: #e6edf3;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    vertical-stretch: 1;
+                }
+                HorizontalBox {
+                    spacing: 10px;
+                    Rectangle { horizontal-stretch: 1; }
+
+                    // Retry (Green)
+                    Rectangle {
+                        width: 90px;
+                        height: 32px;
+                        border-radius: 5px;
+                        background: bs_retry_ta.has-hover ? #2ea043 : #238636;
+                        Text {
+                            text: "Retry";
+                            color: #ffffff;
+                            font-size: 12px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        bs_retry_ta := TouchArea {
+                            clicked => {
+                                root.show_bad_sector_dialog = false;
+                                root.bad_sector_action("retry");
+                            }
+                        }
+                    }
+
+                    // Ignore (Yellow)
+                    Rectangle {
+                        width: 90px;
+                        height: 32px;
+                        border-radius: 5px;
+                        background: bs_ignore_ta.has-hover ? #e3b341 : #d29922;
+                        Text {
+                            text: "Ignore";
+                            color: #16181d;
+                            font-size: 12px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        bs_ignore_ta := TouchArea {
+                            clicked => {
+                                root.show_bad_sector_dialog = false;
+                                root.bad_sector_action("ignore");
+                            }
+                        }
+                    }
+
+                    // Ignore All (Yellow)
+                    Rectangle {
+                        width: 105px;
+                        height: 32px;
+                        border-radius: 5px;
+                        background: bs_ignore_all_ta.has-hover ? #e3b341 : #d29922;
+                        Text {
+                            text: "Ignore All";
+                            color: #16181d;
+                            font-size: 12px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        bs_ignore_all_ta := TouchArea {
+                            clicked => {
+                                root.show_bad_sector_dialog = false;
+                                root.bad_sector_action("ignore_all");
+                            }
+                        }
+                    }
+
+                    // Cancel (Red)
+                    Rectangle {
+                        width: 90px;
+                        height: 32px;
+                        border-radius: 5px;
+                        background: bs_cancel_ta.has-hover ? #f85149 : #da3633;
+                        Text {
+                            text: "Cancel";
+                            color: #ffffff;
+                            font-size: 12px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        bs_cancel_ta := TouchArea {
+                            clicked => {
+                                root.show_bad_sector_dialog = false;
+                                root.bad_sector_action("cancel");
                             }
                         }
                     }
