@@ -128,10 +128,12 @@ jobs:
         uses: vmactions/freebsd-vm@v1
         with:
           usesh: true
-          architecture: ${{ matrix.arch }}
+          arch: ${{ matrix.arch }}
           prepare: |
             pkg install -y rust pkgconf fontconfig freetype2 libxkbcommon libxcb wayland libX11 mesa-libs
           run: |
+            uname -m
+            rustc -vV
             cargo build --release --target ${{ matrix.target }}
 
       - name: Upload FreeBSD Binary
