@@ -758,6 +758,15 @@ fn query_cpu_name(enable_vocal_remover: bool) -> Option<String> {
     {
         query_macos_chip_name(enable_vocal_remover)
     }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    {
+        let out = Command::new("sysctl").args(["-n", "hw.model"]).output().ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if s.is_empty() { None } else { Some(s) }
+    }
 }
 
 /// Enumerates installed display adapters on Windows via `Get-CimInstance Win32_VideoController`.
@@ -826,6 +835,31 @@ fn enumerate_system_gpus(enable_vocal_remover: bool) -> Vec<RawGpuAdapter> {
 #[cfg(target_os = "macos")]
 fn enumerate_system_gpus(_enable_vocal_remover: bool) -> Vec<RawGpuAdapter> {
     Vec::new()
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+fn enumerate_system_gpus(enable_vocal_remover: bool) -> Vec<RawGpuAdapter> {
+    if !enable_vocal_remover {
+        return Vec::new();
+    }
+    let mut list = Vec::new();
+    if let Ok(out) = Command::new("lspci").output() {
+        let text = String::from_utf8_lossy(&out.stdout);
+        for line in text.lines() {
+            if line.contains("VGA compatible controller")
+                || line.contains("3D controller")
+                || line.contains("Display controller")
+            {
+                if let Some((_, desc)) = line.split_once(": ") {
+                    list.push(RawGpuAdapter {
+                        name: desc.trim().to_string(),
+                        current_vram_mb: 0,
+                    });
+                }
+            }
+        }
+    }
+    list
 }
 
 #[cfg(target_os = "macos")]
